@@ -1,0 +1,22 @@
+# Runtime data & SQLite WAL artifacts
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets & local env overrides
+.env
+.env.*
+!.env.example
+
+# Build outputs & binaries
+dist/
+bin/
+/job-compass
+*.exe
+*.out
+*.test
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db

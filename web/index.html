@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Compass — Quản lý Việc làm Toàn cầu &amp; Hồ sơ Ứng tuyển</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark" aria-hidden="true">JC</span>
+        <div>
+          <h1 id="authTitle">Job Compass</h1>
+          <p id="authSubtitle">Đăng nhập để truy cập dữ liệu việc làm và bộ hồ sơ cá nhân</p>
+        </div>
+      </div>
+      <form id="authForm" class="auth-form" novalidate>
+        <div class="field">
+          <label for="authEmail">Email</label>
+          <input id="authEmail" class="input" type="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="authPassword">Mật khẩu</label>
+          <input id="authPassword" class="input" type="password" autocomplete="current-password" placeholder="Tối thiểu 8 ký tự" required>
+        </div>
+        <div id="authConfirmWrap" class="field hidden">
+          <label for="authPasswordConfirm">Xác nhận mật khẩu</label>
+          <input id="authPasswordConfirm" class="input" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu">
+        </div>
+        <div id="authError" class="inline-error hidden" role="alert"></div>
+        <button id="authSubmitBtn" class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appShell" class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-row">
+          <span class="brand-mark" aria-hidden="true">JC</span>
+          <div>
+            <h1>Job Compass</h1>
+            <p>Theo dõi việc làm toàn cầu &middot; Kanban Pipeline &middot; Application Kit &middot; Auto-Scraper &middot; 0-CDN</p>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="healthBadge" class="status-pill" title="Trạng thái kết nối máy chủ">Đang kết nối...</span>
+        <span id="authUserPill" class="status-pill hidden"></span>
+        <button id="btnAddJob" class="btn btn-primary" type="button">+ Thêm việc làm</button>
+        <button id="btnOpenDrawer" class="btn btn-indigo" type="button">Sao chép nhanh</button>
+        <button id="btnOpenImportExport" class="btn" type="button">Nhập / Xuất</button>
+        <button id="btnThemeToggle" class="btn" type="button">Giao diện Sáng</button>
+        <button id="btnLogout" class="btn btn-danger hidden" type="button">Đăng xuất</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Điều hướng chính">
+      <button class="tab-btn active" type="button" data-tab="jobs">Danh sách việc làm <span id="tabJobCount" class="tab-count">0</span></button>
+      <button class="tab-btn" type="button" data-tab="kanban">Kanban Pipeline <span id="tabKanbanCount" class="tab-count">0</span></button>
+      <button class="tab-btn" type="button" data-tab="kits">Bộ hồ sơ ứng tuyển <span id="tabKitCount" class="tab-count">0</span></button>
+      <button class="tab-btn" type="button" data-tab="sources">Nguồn tin &amp; Link Health <span id="tabSourceCount" class="tab-count">0</span></button>
+    </nav>
+
+    <section id="viewJobs" class="tab-panel">
+      <div class="kpi-grid" id="kpiGrid">
+        <div class="kpi-card"><div class="kpi-label">Tổng việc làm</div><div class="kpi-value" id="kpiTotal">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Điểm TB / Cao (&ge;8.5)</div><div class="kpi-value" id="kpiHigh">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Cần xem (Saved/Shortlist)</div><div class="kpi-value" id="kpiShortlist">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Đã nộp (Applied)</div><div class="kpi-value" id="kpiApplied">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Phỏng vấn / Offer</div><div class="kpi-value" id="kpiInterview">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Link đang mở (Open)</div><div class="kpi-value" id="kpiOpen">0</div></div>
+      </div>
+
+      <div class="filters-panel">
+        <div class="filters-grid">
+          <div class="field">
+            <label for="filterSearch">Tìm kiếm (Vị trí / Công ty / Stack)</label>
+            <input id="filterSearch" class="input" type="search" placeholder="VD: Go, TypeScript, Remote, Berlin...">
+          </div>
+          <div class="field">
+            <label for="filterCountry">Quốc gia / Thị trường</label>
+            <select id="filterCountry" class="select"><option value="ALL">Tất cả quốc gia</option></select>
+          </div>
+          <div class="field">
+            <label for="filterWorkMode">Hình thức làm việc</label>
+            <select id="filterWorkMode" class="select">
+              <option value="ALL">Tất cả hình thức</option>
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">Onsite</option>
+              <option value="unknown">Chưa rõ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filterTrack">Nhóm vị trí (Track)</label>
+            <select id="filterTrack" class="select">
+              <option value="ALL">Tất cả Track</option>
+              <option value="fullstack">Full-Stack</option>
+              <option value="backend">Backend</option>
+              <option value="ai">AI / Automation</option>
+              <option value="frontend">Frontend</option>
+              <option value="platform">Platform / DevOps</option>
+              <option value="other">Khác</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filterStatus">Trạng thái Pipeline</label>
+            <select id="filterStatus" class="select">
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="saved">Đã lưu (Saved)</option>
+              <option value="shortlist">Ưu tiên (Shortlist)</option>
+              <option value="applied">Đã nộp (Applied)</option>
+              <option value="interview">Phỏng vấn (Interview)</option>
+              <option value="offer">Offer</option>
+              <option value="rejected">Từ chối / Bỏ qua</option>
+              <option value="archived">Lưu trữ (Archived)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filterVisa">Tín hiệu Visa</label>
+            <select id="filterVisa" class="select"><option value="ALL">Tất cả Visa</option></select>
+          </div>
+          <div class="field">
+            <label for="filterHealth">Trạng thái Link</label>
+            <select id="filterHealth" class="select">
+              <option value="ALL">Tất cả Link Health</option>
+              <option value="open">Open (Hoạt động)</option>
+              <option value="closed">Closed (Đã đóng)</option>
+              <option value="unverified">Unverified (Chưa kiểm tra)</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filterScore">Điểm tối thiểu (0&ndash;10)</label>
+            <div class="score-row">
+              <input id="filterScore" type="range" min="0" max="10" step="1" value="0">
+              <span id="filterScoreVal" class="score-pill">Tất cả</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="sortBy">Sắp xếp</label>
+            <select id="sortBy" class="select">
+              <option value="score-desc">Điểm phù hợp (Cao &rarr; Thấp)</option>
+              <option value="date-desc">Mới nhất / Xác minh gần đây</option>
+              <option value="country-asc">Quốc gia (A &rarr; Z)</option>
+              <option value="company-asc">Tên công ty (A &rarr; Z)</option>
+              <option value="status">Trạng thái Pipeline</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-meta">
+        <span id="resultsSummary">Đang hiển thị 0 / 0 việc làm</span>
+        <div class="toolbar-group">
+          <div class="segmented" role="group" aria-label="Chế độ xem">
+            <button id="btnViewCards" class="seg-btn active" type="button" data-view-mode="cards">Thẻ</button>
+            <button id="btnViewTable" class="seg-btn" type="button" data-view-mode="table">Bảng</button>
+          </div>
+          <button id="btnCheckAllJobs" class="btn btn-sm" type="button">Kiểm tra tất cả link</button>
+          <button id="btnResetFilters" class="btn btn-sm" type="button">Xóa bộ lọc</button>
+        </div>
+      </div>
+
+      <div id="jobsContainer"></div>
+      <div id="jobsEmptyState" class="empty-state hidden"></div>
+    </section>
+
+    <section id="viewKanban" class="tab-panel hidden">
+      <div class="panel-card kanban-toolbar">
+        <div>
+          <h2>Kanban Pipeline</h2>
+          <p class="panel-hint">Kéo thả thẻ giữa các cột trên máy tính hoặc dùng nút chuyển cột nhanh trên di động.</p>
+        </div>
+        <div class="toolbar-group">
+          <input id="kanbanSearch" class="input input-compact" type="search" placeholder="Lọc nhanh trên bảng...">
+          <select id="kanbanCountryFilter" class="select select-compact"><option value="ALL">Mọi quốc gia</option></select>
+        </div>
+      </div>
+      <div id="kanbanBoard" class="kanban-board"></div>
+    </section>
+
+    <section id="viewKits" class="tab-panel hidden">
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Bộ biến điền nhanh [Placeholder]</h2>
+            <p class="panel-hint">Thay thế trực tiếp các placeholder như <code>[Company Name]</code>, <code>[Role Title]</code>, <code>[Location]</code>, <code>[Hiring Manager]</code>, <code>[Notice Period]</code>, <code>{{COMPANY}}</code>.</p>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnAddKit" class="btn btn-primary btn-sm" type="button">+ Thêm tài liệu</button>
+            <button id="btnImportKitMd" class="btn btn-indigo btn-sm" type="button">Nhập Markdown (.md)</button>
+            <button id="btnClearKitVars" class="btn btn-sm" type="button">Xóa biến điền sẵn</button>
+          </div>
+        </div>
+        <div class="filters-grid">
+          <div class="field"><label for="kitVarCompany">Công ty [Company Name]</label><input id="kitVarCompany" class="input" type="text" placeholder="VD: Acme Labs"></div>
+          <div class="field"><label for="kitVarRole">Vị trí [Role Title]</label><input id="kitVarRole" class="input" type="text" placeholder="VD: Senior Backend Engineer"></div>
+          <div class="field"><label for="kitVarLocation">Địa điểm [Location]</label><input id="kitVarLocation" class="input" type="text" placeholder="VD: Remote / Singapore"></div>
+          <div class="field"><label for="kitVarManager">Người nhận [Hiring Manager]</label><input id="kitVarManager" class="input" type="text" placeholder="VD: Hiring Team"></div>
+          <div class="field"><label for="kitVarNotice">Báo trước [Notice Period]</label><input id="kitVarNotice" class="input" type="text" placeholder="VD: 30 days"></div>
+          <div class="field"><label for="kitVarSalary">Mức lương [Salary Expectation]</label><input id="kitVarSalary" class="input" type="text" placeholder="VD: Competitive"></div>
+        </div>
+      </div>
+
+      <div class="filters-panel">
+        <div class="filters-grid">
+          <div class="field">
+            <label for="kitFilterSearch">Tìm trong bộ hồ sơ</label>
+            <input id="kitFilterSearch" class="input" type="search" placeholder="Tiêu đề, tag, nội dung...">
+          </div>
+          <div class="field">
+            <label for="kitFilterKind">Loại tài liệu</label>
+            <select id="kitFilterKind" class="select">
+              <option value="ALL">Tất cả loại</option>
+              <option value="cv">CV / Resume</option>
+              <option value="cover_letter">Thư xin việc (Cover Letter)</option>
+              <option value="screening_qa">Câu trả lời Screening / Q&amp;A</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="kitFilterMarket">Thị trường (Market)</label>
+            <select id="kitFilterMarket" class="select"><option value="ALL">Tất cả thị trường</option></select>
+          </div>
+          <div class="field">
+            <label for="kitFilterTrack">Track</label>
+            <select id="kitFilterTrack" class="select"><option value="ALL">Tất cả Track</option></select>
+          </div>
+        </div>
+      </div>
+
+      <div id="kitsContainer" class="kits-groups"></div>
+      <div id="kitsEmptyState" class="empty-state hidden"></div>
+    </section>
+
+    <section id="viewSources" class="tab-panel hidden">
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2>Nguồn tuyển dụng tự động (Auto-Scraper) &amp; Link Health</h2>
+            <p class="panel-hint">Hỗ trợ Ashby, Greenhouse, Lever, SmartRecruiters, Remotive và JSON feed tùy chỉnh.</p>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnAddSource" class="btn btn-primary btn-sm" type="button">+ Thêm nguồn</button>
+            <button id="btnSyncAllSources" class="btn btn-indigo btn-sm" type="button">Đồng bộ tất cả (Sync All)</button>
+            <button id="btnCheckAllLinksSourceTab" class="btn btn-sm" type="button">Kiểm tra tất cả link</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="sourcesContainer" class="sources-grid"></div>
+      <div id="sourcesEmptyState" class="empty-state hidden"></div>
+
+      <div class="panel-card guide-card">
+        <div class="panel-head">
+          <div>
+            <h3>Hướng dẫn tích hợp Nguồn ATS &amp; REST API</h3>
+            <p class="panel-hint">Dùng trực tiếp cho script tự động hóa hoặc tích hợp scraper ngoài vào Job Compass.</p>
+          </div>
+        </div>
+        <div class="guide-grid">
+          <div class="guide-item">
+            <h4>Định dạng Board Token theo Provider</h4>
+            <ul>
+              <li><code>ashby</code>: slug board trên <code>jobs.ashbyhq.com/&lt;token&gt;</code></li>
+              <li><code>greenhouse</code>: board token trên <code>boards.greenhouse.io/&lt;token&gt;</code></li>
+              <li><code>lever</code>: company slug trên <code>jobs.lever.co/&lt;token&gt;</code></li>
+              <li><code>smartrecruiters</code>: company ID trên <code>careers.smartrecruiters.com/&lt;token&gt;</code></li>
+              <li><code>remotive</code>: category/keyword hoặc <code>software-dev</code></li>
+              <li><code>json_url</code>: URL feed JSON trả về danh sách job (<code>http</code>/<code>https</code>)</li>
+            </ul>
+          </div>
+          <div class="guide-item">
+            <h4>Endpoints chính</h4>
+            <pre class="code-block">GET  /api/v1/jobs
+POST /api/v1/jobs/import   {"jobs": [...], "defaultCountry": "GLOBAL"}
+POST /api/v1/jobs/check-all
+GET  /api/v1/kits
+POST /api/v1/kits/import-markdown
+GET  /api/v1/sources
+POST /api/v1/sources/sync-all</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add/Edit Job Modal -->
+  <div id="jobModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="jobModalTitle">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h2 id="jobModalTitle">Thêm việc làm</h2>
+        <button id="btnCloseJobModal" class="btn btn-sm" type="button" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="jobForm" class="modal-body" novalidate>
+        <input id="jobFormId" type="hidden">
+        <div class="form-grid">
+          <div class="field"><label for="jobTitle">Chức danh *</label><input id="jobTitle" class="input" type="text" required placeholder="VD: Senior Full-Stack Engineer"></div>
+          <div class="field"><label for="jobCompany">Công ty *</label><input id="jobCompany" class="input" type="text" required placeholder="VD: Example Corp"></div>
+          <div class="field"><label for="jobCountry">Mã quốc gia *</label><input id="jobCountry" class="input" type="text" required value="REMOTE" placeholder="NZ, AU, SG, DE, GB, US, VN, REMOTE"></div>
+          <div class="field"><label for="jobLocation">Địa điểm chi tiết</label><input id="jobLocation" class="input" type="text" placeholder="VD: Auckland / Remote APAC"></div>
+          <div class="field">
+            <label for="jobWorkMode">Hình thức làm việc</label>
+            <select id="jobWorkMode" class="select">
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">Onsite</option>
+              <option value="unknown">Chưa rõ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="jobTrack">Track</label>
+            <select id="jobTrack" class="select">
+              <option value="fullstack">Full-Stack</option>
+              <option value="backend">Backend</option>
+              <option value="ai">AI / Automation</option>
+              <option value="frontend">Frontend</option>
+              <option value="platform">Platform</option>
+              <option value="other">Khác</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="jobStatus">Trạng thái</label>
+            <select id="jobStatus" class="select">
+              <option value="saved">Saved</option>
+              <option value="shortlist">Shortlist</option>
+              <option value="applied">Applied</option>
+              <option value="interview">Interview</option>
+              <option value="offer">Offer</option>
+              <option value="rejected">Rejected</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+          <div class="field"><label for="jobScore">Điểm phù hợp (0&ndash;10)</label><input id="jobScore" class="input" type="number" min="0" max="10" step="1" value="8"></div>
+          <div class="field"><label for="jobVisa">Tín hiệu Visa</label><input id="jobVisa" class="input" type="text" placeholder="VD: Visa Sponsorship / Remote Global / Check Visa"></div>
+          <div class="field"><label for="jobSalary">Mức lương</label><input id="jobSalary" class="input" type="text" placeholder="VD: 140k - 165k"></div>
+          <div class="field"><label for="jobCurrency">Tiền tệ</label><input id="jobCurrency" class="input" type="text" placeholder="USD, NZD, AUD, SGD, EUR"></div>
+          <div class="field"><label for="jobSource">Nguồn</label><input id="jobSource" class="input" type="text" placeholder="manual, greenhouse, seek, linkedin..."></div>
+          <div class="field field-span-2"><label for="jobUrl">URL tin tuyển dụng</label><input id="jobUrl" class="input" type="url" placeholder="URL bài đăng tuyển dụng (http/https)"></div>
+          <div class="field field-span-2"><label for="jobStack">Tech Stack (phân cách bởi dấu phẩy)</label><input id="jobStack" class="input" type="text" placeholder="Go, TypeScript, React, PostgreSQL"></div>
+          <div class="field field-span-2"><label for="jobWhyFit">Điểm phù hợp (Why Fit)</label><textarea id="jobWhyFit" class="textarea" rows="2" placeholder="Tóm tắt lý do vị trí này phù hợp..."></textarea></div>
+          <div class="field field-span-2"><label for="jobNotes">Ghi chú cá nhân</label><textarea id="jobNotes" class="textarea" rows="2" placeholder="Recruiter, ngày follow-up, lưu ý phỏng vấn..."></textarea></div>
+        </div>
+        <div id="jobFormError" class="inline-error hidden" role="alert"></div>
+        <div class="modal-foot">
+          <button id="btnCancelJobModal" class="btn" type="button">Hủy</button>
+          <button id="btnSubmitJobModal" class="btn btn-primary" type="submit">Lưu việc làm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import / Export Modal -->
+  <div id="importExportBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importExportTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="importExportTitle">Nhập &amp; Xuất dữ liệu việc làm</h2>
+        <button id="btnCloseImportExport" class="btn btn-sm" type="button" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-card">
+          <h3>Xuất bản sao lưu (Export JSON)</h3>
+          <p class="panel-hint">Tải toàn bộ danh sách việc làm, trạng thái và ghi chú từ máy chủ qua <code>GET /api/v1/jobs/export</code>.</p>
+          <div class="toolbar-group">
+            <button id="btnExportJobsServer" class="btn btn-primary" type="button">Tải file Backup JSON</button>
+          </div>
+        </div>
+
+        <form id="importJobsForm" class="panel-card" novalidate>
+          <h3>Nhập từ JSON hoặc <code>jobs-data.js</code></h3>
+          <p class="panel-hint">Hỗ trợ mảng JSON, object <code>{jobs, statuses, notes}</code> hoặc mã JS dạng <code>window.JOBS_DATA = [...]</code>.</p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="importDefaultCountry">Quốc gia mặc định (nếu job thiếu)</label>
+              <input id="importDefaultCountry" class="input" type="text" value="GLOBAL" placeholder="NZ, AU, SG, GLOBAL...">
+            </div>
+            <div class="field">
+              <label for="importJobsFile">Chọn tệp (.json / .js)</label>
+              <input id="importJobsFile" class="input" type="file" accept=".json,.js,application/json,text/javascript">
+            </div>
+            <div class="field field-span-2">
+              <label for="importJobsRaw">Hoặc dán nội dung JSON / <code>jobs-data.js</code></label>
+              <textarea id="importJobsRaw" class="textarea" rows="7" placeholder='[{"title":"Backend Engineer","company":"Acme","country":"SG"}] hoặc window.JOBS_DATA = [...]'></textarea>
+            </div>
+          </div>
+          <div id="importJobsError" class="inline-error hidden" role="alert"></div>
+          <div class="modal-foot">
+            <button id="btnCancelImportExport" class="btn" type="button">Đóng</button>
+            <button id="btnSubmitImportJobs" class="btn btn-indigo" type="submit">Nhập vào Job Compass</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Kit Modal -->
+  <div id="kitModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kitModalTitle">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h2 id="kitModalTitle">Thêm tài liệu Application Kit</h2>
+        <button id="btnCloseKitModal" class="btn btn-sm" type="button" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="kitForm" class="modal-body" novalidate>
+        <input id="kitFormId" type="hidden">
+        <div class="form-grid">
+          <div class="field">
+            <label for="kitKind">Loại *</label>
+            <select id="kitKind" class="select">
+              <option value="cover_letter">Thư xin việc (cover_letter)</option>
+              <option value="cv">CV / Resume (cv)</option>
+              <option value="screening_qa">Screening Q&amp;A (screening_qa)</option>
+            </select>
+          </div>
+          <div class="field"><label for="kitMarket">Thị trường (Market) *</label><input id="kitMarket" class="input" type="text" required value="GLOBAL" placeholder="GLOBAL, NZ, AU, SG, EU, US"></div>
+          <div class="field"><label for="kitTrack">Track</label><input id="kitTrack" class="input" type="text" placeholder="fullstack, backend, ai, general"></div>
+          <div class="field"><label for="kitTags">Tags (phân cách dấu phẩy)</label><input id="kitTags" class="input" type="text" placeholder="senior, go, remote"></div>
+          <div class="field field-span-2"><label for="kitTitle">Tiêu đề *</label><input id="kitTitle" class="input" type="text" required placeholder="VD: Cover Letter — Senior Backend"></div>
+          <div class="field field-span-2"><label for="kitSubtitle">Mô tả ngắn</label><input id="kitSubtitle" class="input" type="text" placeholder="Ghi chú ngữ cảnh sử dụng"></div>
+          <div class="field field-span-2">
+            <label class="checkbox-row"><input id="kitPinned" type="checkbox"> Ghim lên đầu danh sách</label>
+          </div>
+          <div class="field field-span-2"><label for="kitContent">Nội dung * (hỗ trợ [Company Name], [Role Title], {{COMPANY}}...)</label><textarea id="kitContent" class="textarea" rows="10" required placeholder="Dear [Hiring Manager], ..."></textarea></div>
+        </div>
+        <div id="kitFormError" class="inline-error hidden" role="alert"></div>
+        <div class="modal-foot">
+          <button id="btnCancelKitModal" class="btn" type="button">Hủy</button>
+          <button id="btnSubmitKitModal" class="btn btn-primary" type="submit">Lưu tài liệu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import Markdown Modal -->
+  <div id="kitImportMdBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kitImportMdTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="kitImportMdTitle">Nhập Application Kit từ Markdown (.md)</h2>
+        <button id="btnCloseKitImportMd" class="btn btn-sm" type="button" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="kitImportMdForm" class="modal-body" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="kitMdKind">Loại *</label>
+            <select id="kitMdKind" class="select">
+              <option value="cover_letter">cover_letter</option>
+              <option value="cv">cv</option>
+              <option value="screening_qa">screening_qa</option>
+            </select>
+          </div>
+          <div class="field"><label for="kitMdMarket">Thị trường *</label><input id="kitMdMarket" class="input" type="text" required value="GLOBAL" placeholder="GLOBAL, NZ, AU, SG"></div>
+          <div class="field"><label for="kitMdTrack">Track (tùy chọn)</label><input id="kitMdTrack" class="input" type="text" placeholder="fullstack, backend, ai"></div>
+          <div class="field"><label for="kitMdFile">Chọn file .md</label><input id="kitMdFile" class="input" type="file" accept=".md,.markdown,text/markdown,text/plain"></div>
+          <div class="field field-span-2">
+            <label for="kitMdText">Nội dung Markdown *</label>
+            <textarea id="kitMdText" class="textarea" rows="8" required placeholder="## Track A Cover Letter&#10;Hello [Hiring Manager]..."></textarea>
+          </div>
+        </div>
+        <div id="kitMdPreview" class="panel-hint"></div>
+        <div id="kitMdError" class="inline-error hidden" role="alert"></div>
+        <div class="modal-foot">
+          <button id="btnCancelKitImportMd" class="btn" type="button">Hủy</button>
+          <button id="btnSubmitKitImportMd" class="btn btn-indigo" type="submit">Nhập Markdown</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add/Edit Source Modal -->
+  <div id="sourceModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sourceModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="sourceModalTitle">Thêm nguồn Auto-Scraper</h2>
+        <button id="btnCloseSourceModal" class="btn btn-sm" type="button" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="sourceForm" class="modal-body" novalidate>
+        <input id="sourceFormId" type="hidden">
+        <div class="form-grid">
+          <div class="field"><label for="sourceName">Tên hiển thị *</label><input id="sourceName" class="input" type="text" required placeholder="VD: Acme Engineering (Ashby)"></div>
+          <div class="field">
+            <label for="sourceProvider">Provider *</label>
+            <select id="sourceProvider" class="select">
+              <option value="ashby">ashby</option>
+              <option value="greenhouse">greenhouse</option>
+              <option value="lever">lever</option>
+              <option value="smartrecruiters">smartrecruiters</option>
+              <option value="remotive">remotive</option>
+              <option value="json_url">json_url</option>
+            </select>
+          </div>
+          <div class="field field-span-2"><label for="sourceBoardToken">Board Token / URL *</label><input id="sourceBoardToken" class="input" type="text" required placeholder="Slug board hoặc URL feed JSON"></div>
+          <div class="field"><label for="sourceCountry">Quốc gia mặc định</label><input id="sourceCountry" class="input" type="text" value="REMOTE" placeholder="NZ, AU, SG, DE, REMOTE"></div>
+          <div class="field">
+            <label for="sourceTrack">Track mặc định</label>
+            <select id="sourceTrack" class="select">
+              <option value="fullstack">fullstack</option>
+              <option value="backend">backend</option>
+              <option value="ai">ai</option>
+              <option value="frontend">frontend</option>
+              <option value="platform">platform</option>
+              <option value="other">other</option>
+            </select>
+          </div>
+          <div class="field"><label for="sourceVisa">Visa mặc định</label><input id="sourceVisa" class="input" type="text" placeholder="Check Visa / Visa Sponsorship"></div>
+          <div class="field"><label for="sourceKeywords">Từ khóa lọc (dấu phẩy)</label><input id="sourceKeywords" class="input" type="text" placeholder="go, typescript, senior"></div>
+          <div class="field field-span-2">
+            <label class="checkbox-row"><input id="sourceEnabled" type="checkbox" checked> Bật tự động đồng bộ nguồn này</label>
+          </div>
+        </div>
+        <div id="sourceFormError" class="inline-error hidden" role="alert"></div>
+        <div class="modal-foot">
+          <button id="btnCancelSourceModal" class="btn" type="button">Hủy</button>
+          <button id="btnSubmitSourceModal" class="btn btn-primary" type="submit">Lưu nguồn</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2 id="confirmTitle">Xác nhận</h2>
+        <button id="btnCloseConfirm" class="btn btn-sm" type="button" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage" class="panel-hint"></p>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelConfirm" class="btn" type="button">Hủy</button>
+        <button id="btnAcceptConfirm" class="btn btn-danger" type="button">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Copy Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true">
+    <aside class="drawer" aria-label="Ngăn Sao Chép Nhanh">
+      <div class="drawer-head">
+        <h2>Ngăn Sao Chép Nhanh</h2>
+        <button id="btnCloseDrawer" class="btn btn-sm" type="button">Đóng</button>
+      </div>
+      <div class="form-grid">
+        <div class="field field-span-2">
+          <label for="drawerKitSelect">Chọn tài liệu từ Application Kit</label>
+          <select id="drawerKitSelect" class="select"></select>
+        </div>
+        <div class="field"><label for="drawerCompany">Công ty</label><input id="drawerCompany" class="input" type="text" placeholder="[Company Name]"></div>
+        <div class="field"><label for="drawerRole">Vị trí</label><input id="drawerRole" class="input" type="text" placeholder="[Role Title]"></div>
+        <div class="field"><label for="drawerLocation">Địa điểm</label><input id="drawerLocation" class="input" type="text" placeholder="[Location]"></div>
+        <div class="field"><label for="drawerManager">Người nhận</label><input id="drawerManager" class="input" type="text" placeholder="[Hiring Manager]"></div>
+      </div>
+      <div class="panel-card">
+        <div class="panel-head">
+          <h3 id="drawerPreviewTitle">Chưa có tài liệu</h3>
+          <button id="btnCopyDrawerBody" class="btn btn-primary btn-sm" type="button">Sao chép</button>
+        </div>
+        <pre id="drawerPreviewBody" class="pack-pre"></pre>
+      </div>
+      <div id="drawerScreeningList" class="kits-groups"></div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+  <script src="./kanban.js"></script>
+  <script src="./kits.js"></script>
+  <script src="./sources.js"></script>
+</body>
+</html>

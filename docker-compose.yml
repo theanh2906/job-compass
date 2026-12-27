@@ -1,0 +1,41 @@
+services:
+  job-compass:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: job-compass
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-4280}:4280"
+    environment:
+      PORT: "4280"
+      JC_SQLITE_FILE: "/data/job_compass.db"
+      JC_ADMIN_EMAIL: "${JC_ADMIN_EMAIL:-}"
+      JC_ADMIN_PASSWORD: "${JC_ADMIN_PASSWORD:-}"
+      JC_API_TOKEN: "${JC_API_TOKEN:-}"
+      JC_SESSION_SECRET: "${JC_SESSION_SECRET:-change-me-32-byte-session-secret}"
+      JC_PUBLIC_ORIGIN: "https://${JC_DOMAIN:-jobs.bennasolutions.com}"
+      JC_DISABLE_AUTH: "${JC_DISABLE_AUTH:-false}"
+    volumes:
+      - job_compass_data:/data
+    networks:
+      - deploymenthub_proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=deploymenthub_proxy"
+      - "traefik.http.routers.job-compass-http.rule=Host(`${JC_DOMAIN:-jobs.bennasolutions.com}`)"
+      - "traefik.http.routers.job-compass-http.entrypoints=web"
+      - "traefik.http.routers.job-compass-https.rule=Host(`${JC_DOMAIN:-jobs.bennasolutions.com}`)"
+      - "traefik.http.routers.job-compass-https.entrypoints=websecure"
+      - "traefik.http.routers.job-compass-https.tls=true"
+      - "traefik.http.routers.job-compass-https.tls.certresolver=cloudflare"
+      - "traefik.http.routers.job-compass-https.tls.domains[0].main=bennasolutions.com"
+      - "traefik.http.routers.job-compass-https.tls.domains[0].sans=*.bennasolutions.com"
+      - "traefik.http.services.job-compass.loadbalancer.server.port=4280"
+
+networks:
+  deploymenthub_proxy:
+    external: true
+
+volumes:
+  job_compass_data:
