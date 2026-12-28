@@ -327,3 +327,64 @@ func TestIngestIntegrationAndWebFSSPA(t *testing.T) {
 		t.Fatalf("expected JSON 404 for unknown /api route, got %d: %s", api404.Code, api404.Body.String())
 	}
 }
+
+func TestWebFSAssetCacheBustingAndHeaders(t *testing.T) {
+	srv, _ := newTestServer(t, func(o *Options, _ *store.Store) {
+		o.DisableAuth = true
+		o.WebFS = fstest.MapFS{
+			"index.html": {Data: []byte(`<html><head><link rel="stylesheet" href="./styles.css"></head><body><img src="./logo.svg"><script src="./app.js"></script></body></html>`)},
+			"styles.css": {Data: []byte("body{color:#18181b}")},
+			"logo.svg":   {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)},
+			"app.js":     {Data: []byte("console.log('v2');")},
+		}
+	})
+
+	if len(srv.assetVersion) != 12 {
+		t.Fatalf("expected 12-char assetVersion, got %q", srv.assetVersion)
+	}
+	v := srv.assetVersion
+
+	// Index HTML is never cached and rewrites local asset refs with ?v=<hash>
+	idxRec := doReq(t, srv, http.MethodGet, "/", "")
+	if idxRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 index, got %d", idxRec.Code)
+	}
+	if cc := idxRec.Header().Get("Cache-Control"); cc != "no-store, no-cache, must-revalidate" {
+		t.Fatalf("unexpected index Cache-Control: %q", cc)
+	}
+	body := idxRec.Body.String()
+	for _, want := range []string{"./styles.css?v=" + v, "./logo.svg?v=" + v, "./app.js?v=" + v} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("expected rewritten ref %q in %s", want, body)
+		}
+	}
+
+	// Versioned static asset gets immutable caching and ETag (304 on If-None-Match)
+	verRec := doReq(t, srv, http.MethodGet, "/styles.css?v="+v, "")
+	if verRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 versioned css, got %d", verRec.Code)
+	}
+	if cc := verRec.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+		t.Fatalf("unexpected versioned Cache-Control: %q", cc)
+	}
+	etag := verRec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatalf("expected non-empty ETag on static asset")
+	}
+	inmReq := httptest.NewRequest(http.MethodGet, "/styles.css?v="+v, nil)
+	inmReq.Header.Set("If-None-Match", etag)
+	inmRec := httptest.NewRecorder()
+	srv.ServeHTTP(inmRec, inmReq)
+	if inmRec.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for matching ETag, got %d", inmRec.Code)
+	}
+
+	// Unversioned static asset forces revalidation
+	unvRec := doReq(t, srv, http.MethodGet, "/styles.css", "")
+	if unvRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 unversioned css, got %d", unvRec.Code)
+	}
+	if cc := unvRec.Header().Get("Cache-Control"); cc != "no-cache, must-revalidate" {
+		t.Fatalf("unexpected unversioned Cache-Control: %q", cc)
+	}
+}

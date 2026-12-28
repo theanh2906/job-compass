@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +38,8 @@ type Server struct {
 	auth         *auth.Manager
 	ingest       IngestService
 	webFS        fs.FS
+	assetVersion string
+	indexHTML    []byte
 	version      string
 	publicOrigin string
 	handler      http.Handler
@@ -68,8 +73,62 @@ func New(opts Options) (*Server, error) {
 		version:      ver,
 		publicOrigin: strings.TrimSpace(opts.PublicOrigin),
 	}
+	if s.webFS != nil {
+		s.assetVersion, s.indexHTML = prepareWebAssets(s.webFS)
+	}
 	s.handler = s.buildHandler()
 	return s, nil
+}
+
+var versionedAssets = []string{
+	"./favicon.svg",
+	"./styles.css",
+	"./logo.svg",
+	"./app.js",
+	"./kanban.js",
+	"./kits.js",
+	"./sources.js",
+}
+
+func prepareWebAssets(webFS fs.FS) (string, []byte) {
+	var paths []string
+	_ = fs.WalkDir(webFS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		paths = append(paths, p)
+		return nil
+	})
+	sort.Strings(paths)
+
+	h := sha256.New()
+	for _, p := range paths {
+		data, err := fs.ReadFile(webFS, p)
+		if err != nil {
+			continue
+		}
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+		h.Write(data)
+		h.Write([]byte{0})
+	}
+	assetVersion := ""
+	if len(paths) > 0 {
+		assetVersion = hex.EncodeToString(h.Sum(nil))[:12]
+	}
+
+	rawIndex, err := fs.ReadFile(webFS, "index.html")
+	if err != nil {
+		return assetVersion, nil
+	}
+	if assetVersion == "" {
+		return "", rawIndex
+	}
+	rewritten := string(rawIndex)
+	for _, ref := range versionedAssets {
+		rewritten = strings.ReplaceAll(rewritten, ref, ref+"?v="+assetVersion)
+	}
+	return assetVersion, []byte(rewritten)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -1055,8 +1114,20 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		if info, err := fs.Stat(s.webFS, clean); err == nil && !info.IsDir() {
 			data, readErr := fs.ReadFile(s.webFS, clean)
 			if readErr == nil {
+				sum := sha256.Sum256(data)
+				etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+				w.Header().Set("ETag", etag)
+				if s.assetVersion != "" && r.URL.Query().Get("v") == s.assetVersion {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+				}
 				if ct := mime.TypeByExtension(path.Ext(clean)); ct != "" {
 					w.Header().Set("Content-Type", ct)
+				}
+				if r.Header.Get("If-None-Match") == etag {
+					w.WriteHeader(http.StatusNotModified)
+					return
 				}
 				http.ServeContent(w, r, path.Base(clean), info.ModTime(), bytes.NewReader(data))
 				return
@@ -1064,12 +1135,17 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	indexBytes, err := fs.ReadFile(s.webFS, "index.html")
-	if err != nil {
-		http.NotFound(w, r)
-		return
+	indexBytes := s.indexHTML
+	if len(indexBytes) == 0 {
+		var err error
+		indexBytes, err = fs.ReadFile(s.webFS, "index.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(indexBytes)
 }
