@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="dark">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <!-- Auth Gate (Account Cookie Only) -->
   <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="auth-card">
       <div class="auth-brand">
@@ -36,257 +37,344 @@
     </div>
   </div>
 
-  <div id="appShell" class="container">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-row">
-          <img class="brand-logo" src="./logo.svg" alt="Job Compass" width="42" height="42">
-          <div>
-            <h1>Job Compass</h1>
-            <p>Theo dõi việc làm toàn cầu &middot; Kanban Pipeline &middot; Application Kit &middot; Auto-Scraper &middot; 0-CDN</p>
-          </div>
+  <!-- New Warm Editorial App Shell -->
+  <div id="appShell" class="app-layout">
+    <aside class="sidebar" aria-label="Thanh điều hướng Job Compass">
+      <div class="brand-row">
+        <img class="brand-logo" src="./logo.svg" alt="Job Compass" width="38" height="38">
+        <div class="brand-text">
+          <h1>Job Compass</h1>
+          <span>Career &amp; ATS Workspace</span>
         </div>
       </div>
-      <div class="topbar-actions">
+
+      <div class="nav-section">
+        <div class="nav-label">Không gian làm việc</div>
+        <nav class="tabs" aria-label="Điều hướng chính">
+          <button class="tab-btn active" type="button" data-tab="jobs">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+            <span class="tab-label">Việc làm</span>
+            <span id="tabJobCount" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" type="button" data-tab="kanban">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg>
+            <span class="tab-label">Kanban Pipeline</span>
+            <span id="tabKanbanCount" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" type="button" data-tab="kits">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span class="tab-label">Bộ hồ sơ</span>
+            <span id="tabKitCount" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" type="button" data-tab="sources">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M3 12h18"/></svg>
+            <span class="tab-label">Nguồn &amp; Link Health</span>
+            <span id="tabSourceCount" class="tab-count">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-label">Công cụ nhanh</div>
+        <div class="sidebar-tools">
+          <button id="btnOpenDrawer" class="side-action" type="button">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Sao chép nhanh</span>
+          </button>
+          <button id="btnOpenImportExport" class="side-action" type="button">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Nhập / Xuất</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
         <span id="healthBadge" class="status-pill" title="Trạng thái kết nối máy chủ">Đang kết nối...</span>
-        <span id="authUserPill" class="status-pill hidden"></span>
-        <button id="btnAddJob" class="btn btn-primary" type="button">+ Thêm việc làm</button>
-        <button id="btnOpenDrawer" class="btn btn-indigo" type="button">Sao chép nhanh</button>
-        <button id="btnOpenImportExport" class="btn" type="button">Nhập / Xuất</button>
-        <button id="btnThemeToggle" class="btn" type="button">Giao diện Sáng</button>
-        <button id="btnLogout" class="btn btn-danger hidden" type="button">Đăng xuất</button>
+        <span id="authUserPill" class="user-pill hidden"></span>
+        <div class="sidebar-footer-btns">
+          <button id="btnThemeToggle" class="btn btn-sm" type="button">Chế độ Tối</button>
+          <button id="btnLogout" class="btn btn-danger btn-sm hidden" type="button">Đăng xuất</button>
+        </div>
       </div>
-    </header>
+    </aside>
 
-    <nav class="tabs" aria-label="Điều hướng chính">
-      <button class="tab-btn active" type="button" data-tab="jobs">Danh sách việc làm <span id="tabJobCount" class="tab-count">0</span></button>
-      <button class="tab-btn" type="button" data-tab="kanban">Kanban Pipeline <span id="tabKanbanCount" class="tab-count">0</span></button>
-      <button class="tab-btn" type="button" data-tab="kits">Bộ hồ sơ ứng tuyển <span id="tabKitCount" class="tab-count">0</span></button>
-      <button class="tab-btn" type="button" data-tab="sources">Nguồn tin &amp; Link Health <span id="tabSourceCount" class="tab-count">0</span></button>
-    </nav>
+    <main class="workspace">
+      <header class="workspace-head">
+        <div class="workspace-title-group">
+          <h2 id="workspaceTitle">Danh sách việc làm</h2>
+          <span id="lastRefreshedText" class="last-refreshed">Tự động làm mới khi vào trang</span>
+        </div>
+        <div class="workspace-actions">
+          <button id="btnManualRefresh" class="btn" type="button" title="Làm mới dữ liệu và đồng bộ các nguồn Auto-Scraper đang bật">
+            <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span>Làm mới</span>
+          </button>
+          <button id="btnAddJob" class="btn btn-primary" type="button">+ Thêm việc làm</button>
+        </div>
+      </header>
 
-    <section id="viewJobs" class="tab-panel">
-      <div class="kpi-grid" id="kpiGrid">
-        <div class="kpi-card"><div class="kpi-label">Tổng việc làm</div><div class="kpi-value" id="kpiTotal">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Điểm TB / Cao (&ge;8.5)</div><div class="kpi-value" id="kpiHigh">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Cần xem (Saved/Shortlist)</div><div class="kpi-value" id="kpiShortlist">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Đã nộp (Applied)</div><div class="kpi-value" id="kpiApplied">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Phỏng vấn / Offer</div><div class="kpi-value" id="kpiInterview">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Link đang mở (Open)</div><div class="kpi-value" id="kpiOpen">0</div></div>
-      </div>
+      <div class="workspace-body">
+        <!-- JOBS TAB -->
+        <section id="viewJobs" class="tab-panel">
+          <div class="kpi-grid" id="kpiGrid">
+            <button class="kpi-card" type="button" data-kpi-filter="all">
+              <span class="kpi-label">Tổng việc làm</span>
+              <span class="kpi-value" id="kpiTotal">0</span>
+            </button>
+            <button class="kpi-card" type="button" data-kpi-filter="high">
+              <span class="kpi-label">Điểm TB / Cao (&ge;8.5)</span>
+              <span class="kpi-value" id="kpiHigh">0</span>
+            </button>
+            <button class="kpi-card" type="button" data-kpi-filter="shortlist">
+              <span class="kpi-label">Cần xem (Saved / Shortlist)</span>
+              <span class="kpi-value" id="kpiShortlist">0</span>
+            </button>
+            <button class="kpi-card" type="button" data-kpi-filter="applied">
+              <span class="kpi-label">Đã nộp (Applied)</span>
+              <span class="kpi-value" id="kpiApplied">0</span>
+            </button>
+            <button class="kpi-card" type="button" data-kpi-filter="interview">
+              <span class="kpi-label">Phỏng vấn / Offer</span>
+              <span class="kpi-value" id="kpiInterview">0</span>
+            </button>
+            <button class="kpi-card" type="button" data-kpi-filter="open">
+              <span class="kpi-label">Link đang mở (Open)</span>
+              <span class="kpi-value" id="kpiOpen">0</span>
+            </button>
+          </div>
 
-      <div class="filters-panel">
-        <div class="filters-grid">
-          <div class="field">
-            <label for="filterSearch">Tìm kiếm (Vị trí / Công ty / Stack)</label>
-            <input id="filterSearch" class="input" type="search" placeholder="VD: Go, TypeScript, Remote, Berlin...">
+          <div class="command-bar">
+            <div class="search-wrap">
+              <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="filterSearch" class="input" type="search" placeholder="Tìm vị trí, công ty, stack (Go, TypeScript, Remote...)">
+            </div>
+            <div id="quickFilterBar" class="quick-pills" role="group" aria-label="Bộ lọc nhanh">
+              <button class="pill-btn active" type="button" data-quick-filter="all">Tất cả</button>
+              <button class="pill-btn" type="button" data-quick-filter="remote">Remote</button>
+              <button class="pill-btn" type="button" data-quick-filter="high">Điểm &ge; 8.5</button>
+              <button class="pill-btn" type="button" data-quick-filter="shortlist">Ưu tiên</button>
+              <button class="pill-btn" type="button" data-quick-filter="applied">Đã nộp</button>
+            </div>
+            <button id="btnToggleAdvancedFilters" class="btn btn-sm" type="button" aria-expanded="false">
+              <span>Bộ lọc nâng cao</span>
+              <span id="advancedFilterCount" class="filter-badge hidden">0</span>
+            </button>
           </div>
-          <div class="field">
-            <label for="filterCountry">Quốc gia / Thị trường</label>
-            <select id="filterCountry" class="select"><option value="ALL">Tất cả quốc gia</option></select>
-          </div>
-          <div class="field">
-            <label for="filterWorkMode">Hình thức làm việc</label>
-            <select id="filterWorkMode" class="select">
-              <option value="ALL">Tất cả hình thức</option>
-              <option value="remote">Remote</option>
-              <option value="hybrid">Hybrid</option>
-              <option value="onsite">Onsite</option>
-              <option value="unknown">Chưa rõ</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filterTrack">Nhóm vị trí (Track)</label>
-            <select id="filterTrack" class="select">
-              <option value="ALL">Tất cả Track</option>
-              <option value="fullstack">Full-Stack</option>
-              <option value="backend">Backend</option>
-              <option value="ai">AI / Automation</option>
-              <option value="frontend">Frontend</option>
-              <option value="platform">Platform / DevOps</option>
-              <option value="other">Khác</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filterStatus">Trạng thái Pipeline</label>
-            <select id="filterStatus" class="select">
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="saved">Đã lưu (Saved)</option>
-              <option value="shortlist">Ưu tiên (Shortlist)</option>
-              <option value="applied">Đã nộp (Applied)</option>
-              <option value="interview">Phỏng vấn (Interview)</option>
-              <option value="offer">Offer</option>
-              <option value="rejected">Từ chối / Bỏ qua</option>
-              <option value="archived">Lưu trữ (Archived)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filterVisa">Tín hiệu Visa</label>
-            <select id="filterVisa" class="select"><option value="ALL">Tất cả Visa</option></select>
-          </div>
-          <div class="field">
-            <label for="filterHealth">Trạng thái Link</label>
-            <select id="filterHealth" class="select">
-              <option value="ALL">Tất cả Link Health</option>
-              <option value="open">Open (Hoạt động)</option>
-              <option value="closed">Closed (Đã đóng)</option>
-              <option value="unverified">Unverified (Chưa kiểm tra)</option>
-              <option value="unknown">Unknown</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filterScore">Điểm tối thiểu (0&ndash;10)</label>
-            <div class="score-row">
-              <input id="filterScore" type="range" min="0" max="10" step="1" value="0">
-              <span id="filterScoreVal" class="score-pill">Tất cả</span>
+
+          <div id="advancedFiltersPanel" class="filters-panel hidden">
+            <div class="filters-grid">
+              <div class="field">
+                <label for="filterCountry">Quốc gia / Thị trường</label>
+                <select id="filterCountry" class="select"><option value="ALL">Tất cả quốc gia</option></select>
+              </div>
+              <div class="field">
+                <label for="filterWorkMode">Hình thức làm việc</label>
+                <select id="filterWorkMode" class="select">
+                  <option value="ALL">Tất cả hình thức</option>
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="onsite">Onsite</option>
+                  <option value="unknown">Chưa rõ</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filterTrack">Nhóm vị trí (Track)</label>
+                <select id="filterTrack" class="select">
+                  <option value="ALL">Tất cả Track</option>
+                  <option value="fullstack">Full-Stack</option>
+                  <option value="backend">Backend</option>
+                  <option value="ai">AI / Automation</option>
+                  <option value="frontend">Frontend</option>
+                  <option value="platform">Platform / DevOps</option>
+                  <option value="other">Khác</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filterStatus">Trạng thái Pipeline</label>
+                <select id="filterStatus" class="select">
+                  <option value="ALL">Tất cả trạng thái</option>
+                  <option value="saved">Đã lưu (Saved)</option>
+                  <option value="shortlist">Ưu tiên (Shortlist)</option>
+                  <option value="applied">Đã nộp (Applied)</option>
+                  <option value="interview">Phỏng vấn (Interview)</option>
+                  <option value="offer">Offer</option>
+                  <option value="rejected">Từ chối / Bỏ qua</option>
+                  <option value="archived">Lưu trữ (Archived)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filterVisa">Tín hiệu Visa</label>
+                <select id="filterVisa" class="select"><option value="ALL">Tất cả Visa</option></select>
+              </div>
+              <div class="field">
+                <label for="filterHealth">Trạng thái Link</label>
+                <select id="filterHealth" class="select">
+                  <option value="ALL">Tất cả Link Health</option>
+                  <option value="open">Open (Hoạt động)</option>
+                  <option value="closed">Closed (Đã đóng)</option>
+                  <option value="unverified">Unverified (Chưa kiểm tra)</option>
+                  <option value="unknown">Unknown</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filterScore">Điểm tối thiểu (0&ndash;10)</label>
+                <div class="score-row">
+                  <input id="filterScore" type="range" min="0" max="10" step="0.5" value="0">
+                  <span id="filterScoreVal" class="score-pill">Tất cả</span>
+                </div>
+              </div>
+              <div class="field">
+                <label for="sortBy">Sắp xếp</label>
+                <select id="sortBy" class="select">
+                  <option value="score-desc">Điểm phù hợp (Cao &rarr; Thấp)</option>
+                  <option value="date-desc">Mới nhất / Xác minh gần đây</option>
+                  <option value="country-asc">Quốc gia (A &rarr; Z)</option>
+                  <option value="company-asc">Tên công ty (A &rarr; Z)</option>
+                  <option value="status">Trạng thái Pipeline</option>
+                </select>
+              </div>
             </div>
           </div>
-          <div class="field">
-            <label for="sortBy">Sắp xếp</label>
-            <select id="sortBy" class="select">
-              <option value="score-desc">Điểm phù hợp (Cao &rarr; Thấp)</option>
-              <option value="date-desc">Mới nhất / Xác minh gần đây</option>
-              <option value="country-asc">Quốc gia (A &rarr; Z)</option>
-              <option value="company-asc">Tên công ty (A &rarr; Z)</option>
-              <option value="status">Trạng thái Pipeline</option>
-            </select>
-          </div>
-        </div>
-      </div>
 
-      <div class="results-meta">
-        <span id="resultsSummary">Đang hiển thị 0 / 0 việc làm</span>
-        <div class="toolbar-group">
-          <div class="segmented" role="group" aria-label="Chế độ xem">
-            <button id="btnViewCards" class="seg-btn active" type="button" data-view-mode="cards">Thẻ</button>
-            <button id="btnViewTable" class="seg-btn" type="button" data-view-mode="table">Bảng</button>
+          <div class="results-meta">
+            <span id="resultsSummary">Đang hiển thị 0 / 0 việc làm</span>
+            <div class="toolbar-group">
+              <div class="segmented" role="group" aria-label="Chế độ xem">
+                <button id="btnViewCards" class="seg-btn active" type="button" data-view-mode="cards">Thẻ</button>
+                <button id="btnViewTable" class="seg-btn" type="button" data-view-mode="table">Bảng</button>
+              </div>
+              <button id="btnCheckAllJobs" class="btn btn-sm" type="button">Kiểm tra link</button>
+              <button id="btnResetFilters" class="btn btn-ghost btn-sm" type="button">Xóa bộ lọc</button>
+            </div>
           </div>
-          <button id="btnCheckAllJobs" class="btn btn-sm" type="button">Kiểm tra tất cả link</button>
-          <button id="btnResetFilters" class="btn btn-sm" type="button">Xóa bộ lọc</button>
-        </div>
-      </div>
 
-      <div id="jobsContainer"></div>
-      <div id="jobsEmptyState" class="empty-state hidden"></div>
-    </section>
+          <div id="jobsContainer"></div>
+          <div id="jobsEmptyState" class="empty-state hidden"></div>
+        </section>
 
-    <section id="viewKanban" class="tab-panel hidden">
-      <div class="panel-card kanban-toolbar">
-        <div>
-          <h2>Kanban Pipeline</h2>
-          <p class="panel-hint">Kéo thả thẻ giữa các cột trên máy tính hoặc dùng nút chuyển cột nhanh trên di động.</p>
-        </div>
-        <div class="toolbar-group">
-          <input id="kanbanSearch" class="input input-compact" type="search" placeholder="Lọc nhanh trên bảng...">
-          <select id="kanbanCountryFilter" class="select select-compact"><option value="ALL">Mọi quốc gia</option></select>
-        </div>
-      </div>
-      <div id="kanbanBoard" class="kanban-board"></div>
-    </section>
+        <!-- KANBAN TAB -->
+        <section id="viewKanban" class="tab-panel hidden">
+          <div class="panel-card kanban-toolbar">
+            <div>
+              <h2>Kanban Pipeline</h2>
+              <p class="panel-hint">Kéo thả thẻ giữa các cột trên máy tính hoặc dùng nút chuyển cột nhanh trên di động.</p>
+            </div>
+            <div class="toolbar-group">
+              <input id="kanbanSearch" class="input input-compact" type="search" placeholder="Lọc nhanh trên bảng...">
+              <select id="kanbanCountryFilter" class="select select-compact"><option value="ALL">Mọi quốc gia</option></select>
+            </div>
+          </div>
+          <div id="kanbanBoard" class="kanban-board"></div>
+        </section>
 
-    <section id="viewKits" class="tab-panel hidden">
-      <div class="panel-card">
-        <div class="panel-head">
-          <div>
-            <h2>Bộ biến điền nhanh [Placeholder]</h2>
-            <p class="panel-hint">Thay thế trực tiếp các placeholder như <code>[Company Name]</code>, <code>[Role Title]</code>, <code>[Location]</code>, <code>[Hiring Manager]</code>, <code>[Notice Period]</code>, <code>{{COMPANY}}</code>.</p>
+        <!-- KITS TAB -->
+        <section id="viewKits" class="tab-panel hidden">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h2>Bộ biến điền nhanh [Placeholder]</h2>
+                <p class="panel-hint">Thay thế trực tiếp <code>[Company Name]</code>, <code>[Role Title]</code>, <code>[Location]</code>, <code>[Hiring Manager]</code>, <code>[Notice Period]</code>, <code>{{COMPANY}}</code>.</p>
+              </div>
+              <div class="toolbar-group">
+                <button id="btnAddKit" class="btn btn-primary btn-sm" type="button">+ Thêm tài liệu</button>
+                <button id="btnImportKitMd" class="btn btn-indigo btn-sm" type="button">Nhập Markdown (.md)</button>
+                <button id="btnClearKitVars" class="btn btn-sm" type="button">Xóa biến điền sẵn</button>
+              </div>
+            </div>
+            <div class="filters-grid">
+              <div class="field"><label for="kitVarCompany">Công ty [Company Name]</label><input id="kitVarCompany" class="input" type="text" placeholder="VD: Acme Labs"></div>
+              <div class="field"><label for="kitVarRole">Vị trí [Role Title]</label><input id="kitVarRole" class="input" type="text" placeholder="VD: Senior Backend Engineer"></div>
+              <div class="field"><label for="kitVarLocation">Địa điểm [Location]</label><input id="kitVarLocation" class="input" type="text" placeholder="VD: Remote / Singapore"></div>
+              <div class="field"><label for="kitVarManager">Người nhận [Hiring Manager]</label><input id="kitVarManager" class="input" type="text" placeholder="VD: Hiring Team"></div>
+              <div class="field"><label for="kitVarNotice">Báo trước [Notice Period]</label><input id="kitVarNotice" class="input" type="text" placeholder="VD: 30 days"></div>
+              <div class="field"><label for="kitVarSalary">Mức lương [Salary Expectation]</label><input id="kitVarSalary" class="input" type="text" placeholder="VD: Competitive"></div>
+            </div>
           </div>
-          <div class="toolbar-group">
-            <button id="btnAddKit" class="btn btn-primary btn-sm" type="button">+ Thêm tài liệu</button>
-            <button id="btnImportKitMd" class="btn btn-indigo btn-sm" type="button">Nhập Markdown (.md)</button>
-            <button id="btnClearKitVars" class="btn btn-sm" type="button">Xóa biến điền sẵn</button>
-          </div>
-        </div>
-        <div class="filters-grid">
-          <div class="field"><label for="kitVarCompany">Công ty [Company Name]</label><input id="kitVarCompany" class="input" type="text" placeholder="VD: Acme Labs"></div>
-          <div class="field"><label for="kitVarRole">Vị trí [Role Title]</label><input id="kitVarRole" class="input" type="text" placeholder="VD: Senior Backend Engineer"></div>
-          <div class="field"><label for="kitVarLocation">Địa điểm [Location]</label><input id="kitVarLocation" class="input" type="text" placeholder="VD: Remote / Singapore"></div>
-          <div class="field"><label for="kitVarManager">Người nhận [Hiring Manager]</label><input id="kitVarManager" class="input" type="text" placeholder="VD: Hiring Team"></div>
-          <div class="field"><label for="kitVarNotice">Báo trước [Notice Period]</label><input id="kitVarNotice" class="input" type="text" placeholder="VD: 30 days"></div>
-          <div class="field"><label for="kitVarSalary">Mức lương [Salary Expectation]</label><input id="kitVarSalary" class="input" type="text" placeholder="VD: Competitive"></div>
-        </div>
-      </div>
 
-      <div class="filters-panel">
-        <div class="filters-grid">
-          <div class="field">
-            <label for="kitFilterSearch">Tìm trong bộ hồ sơ</label>
-            <input id="kitFilterSearch" class="input" type="search" placeholder="Tiêu đề, tag, nội dung...">
+          <div class="filters-panel">
+            <div class="filters-grid">
+              <div class="field">
+                <label for="kitFilterSearch">Tìm trong bộ hồ sơ</label>
+                <input id="kitFilterSearch" class="input" type="search" placeholder="Tiêu đề, tag, nội dung...">
+              </div>
+              <div class="field">
+                <label for="kitFilterKind">Loại tài liệu</label>
+                <select id="kitFilterKind" class="select">
+                  <option value="ALL">Tất cả loại</option>
+                  <option value="cv">CV / Resume</option>
+                  <option value="cover_letter">Thư xin việc (Cover Letter)</option>
+                  <option value="screening_qa">Câu trả lời Screening / Q&amp;A</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="kitFilterMarket">Thị trường (Market)</label>
+                <select id="kitFilterMarket" class="select"><option value="ALL">Tất cả thị trường</option></select>
+              </div>
+              <div class="field">
+                <label for="kitFilterTrack">Track</label>
+                <select id="kitFilterTrack" class="select"><option value="ALL">Tất cả Track</option></select>
+              </div>
+            </div>
           </div>
-          <div class="field">
-            <label for="kitFilterKind">Loại tài liệu</label>
-            <select id="kitFilterKind" class="select">
-              <option value="ALL">Tất cả loại</option>
-              <option value="cv">CV / Resume</option>
-              <option value="cover_letter">Thư xin việc (Cover Letter)</option>
-              <option value="screening_qa">Câu trả lời Screening / Q&amp;A</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="kitFilterMarket">Thị trường (Market)</label>
-            <select id="kitFilterMarket" class="select"><option value="ALL">Tất cả thị trường</option></select>
-          </div>
-          <div class="field">
-            <label for="kitFilterTrack">Track</label>
-            <select id="kitFilterTrack" class="select"><option value="ALL">Tất cả Track</option></select>
-          </div>
-        </div>
-      </div>
 
-      <div id="kitsContainer" class="kits-groups"></div>
-      <div id="kitsEmptyState" class="empty-state hidden"></div>
-    </section>
+          <div id="kitsContainer" class="kits-groups"></div>
+          <div id="kitsEmptyState" class="empty-state hidden"></div>
+        </section>
 
-    <section id="viewSources" class="tab-panel hidden">
-      <div class="panel-card">
-        <div class="panel-head">
-          <div>
-            <h2>Nguồn tuyển dụng tự động (Auto-Scraper) &amp; Link Health</h2>
-            <p class="panel-hint">Hỗ trợ Ashby, Greenhouse, Lever, SmartRecruiters, Remotive và JSON feed tùy chỉnh.</p>
+        <!-- SOURCES TAB -->
+        <section id="viewSources" class="tab-panel hidden">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h2>Nguồn tuyển dụng tự động (Auto-Scraper) &amp; Link Health</h2>
+                <p class="panel-hint">Hỗ trợ Ashby, Greenhouse, Lever, SmartRecruiters, Remotive và JSON feed tùy chỉnh. Tự động đồng bộ khi mở trang (cooldown 15 phút).</p>
+              </div>
+              <div class="toolbar-group">
+                <button id="btnAddSource" class="btn btn-primary btn-sm" type="button">+ Thêm nguồn</button>
+                <button id="btnSyncAllSources" class="btn btn-indigo btn-sm" type="button">Đồng bộ tất cả</button>
+                <button id="btnCheckAllLinksSourceTab" class="btn btn-sm" type="button">Kiểm tra tất cả link</button>
+              </div>
+            </div>
           </div>
-          <div class="toolbar-group">
-            <button id="btnAddSource" class="btn btn-primary btn-sm" type="button">+ Thêm nguồn</button>
-            <button id="btnSyncAllSources" class="btn btn-indigo btn-sm" type="button">Đồng bộ tất cả (Sync All)</button>
-            <button id="btnCheckAllLinksSourceTab" class="btn btn-sm" type="button">Kiểm tra tất cả link</button>
-          </div>
-        </div>
-      </div>
 
-      <div id="sourcesContainer" class="sources-grid"></div>
-      <div id="sourcesEmptyState" class="empty-state hidden"></div>
+          <div id="sourcesContainer" class="sources-grid"></div>
+          <div id="sourcesEmptyState" class="empty-state hidden"></div>
 
-      <div class="panel-card guide-card">
-        <div class="panel-head">
-          <div>
-            <h3>Hướng dẫn tích hợp Nguồn ATS &amp; REST API</h3>
-            <p class="panel-hint">Dùng trực tiếp cho script tự động hóa hoặc tích hợp scraper ngoài vào Job Compass.</p>
-          </div>
-        </div>
-        <div class="guide-grid">
-          <div class="guide-item">
-            <h4>Định dạng Board Token theo Provider</h4>
-            <ul>
-              <li><code>ashby</code>: slug board trên <code>jobs.ashbyhq.com/&lt;token&gt;</code></li>
-              <li><code>greenhouse</code>: board token trên <code>boards.greenhouse.io/&lt;token&gt;</code></li>
-              <li><code>lever</code>: company slug trên <code>jobs.lever.co/&lt;token&gt;</code></li>
-              <li><code>smartrecruiters</code>: company ID trên <code>careers.smartrecruiters.com/&lt;token&gt;</code></li>
-              <li><code>remotive</code>: category/keyword hoặc <code>software-dev</code></li>
-              <li><code>json_url</code>: URL feed JSON trả về danh sách job (<code>http</code>/<code>https</code>)</li>
-            </ul>
-          </div>
-          <div class="guide-item">
-            <h4>Endpoints chính</h4>
-            <pre class="code-block">GET  /api/v1/jobs
-POST /api/v1/jobs/import   {"jobs": [...], "defaultCountry": "GLOBAL"}
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h3>Hướng dẫn tích hợp Nguồn ATS &amp; REST API</h3>
+                <p class="panel-hint">Xác thực bằng cookie phiên đăng nhập (<code>jc_session</code>) — không cần cấu hình API token.</p>
+              </div>
+            </div>
+            <div class="guide-grid">
+              <div class="guide-item">
+                <h4>Định dạng Board Token theo Provider</h4>
+                <ul>
+                  <li><code>ashby</code>: slug board trên <code>jobs.ashbyhq.com/&lt;slug&gt;</code></li>
+                  <li><code>greenhouse</code>: board token trên <code>boards.greenhouse.io/&lt;slug&gt;</code></li>
+                  <li><code>lever</code>: company slug trên <code>jobs.lever.co/&lt;slug&gt;</code></li>
+                  <li><code>smartrecruiters</code>: company ID trên <code>careers.smartrecruiters.com/&lt;slug&gt;</code></li>
+                  <li><code>remotive</code>: category/keyword hoặc <code>software-dev</code></li>
+                  <li><code>json_url</code>: URL feed JSON trả về danh sách job</li>
+                </ul>
+              </div>
+              <div class="guide-item">
+                <h4>Endpoints chính (Cookie Session)</h4>
+                <pre class="code-block">POST /api/v1/auth/login
+GET  /api/v1/jobs
+POST /api/v1/jobs/import
 POST /api/v1/jobs/check-all
 GET  /api/v1/kits
 POST /api/v1/kits/import-markdown
 GET  /api/v1/sources
 POST /api/v1/sources/sync-all</pre>
+              </div>
+            </div>
           </div>
-        </div>
+        </section>
       </div>
-    </section>
+    </main>
   </div>
 
   <!-- Add/Edit Job Modal -->
@@ -390,7 +478,7 @@ POST /api/v1/sources/sync-all</pre>
           <div id="importJobsError" class="inline-error hidden" role="alert"></div>
           <div class="modal-foot">
             <button id="btnCancelImportExport" class="btn" type="button">Đóng</button>
-            <button id="btnSubmitImportJobs" class="btn btn-indigo" type="submit">Nhập vào Job Compass</button>
+            <button id="btnSubmitImportJobs" class="btn btn-primary" type="submit">Nhập vào Job Compass</button>
           </div>
         </form>
       </div>
@@ -463,7 +551,7 @@ POST /api/v1/sources/sync-all</pre>
         <div id="kitMdError" class="inline-error hidden" role="alert"></div>
         <div class="modal-foot">
           <button id="btnCancelKitImportMd" class="btn" type="button">Hủy</button>
-          <button id="btnSubmitKitImportMd" class="btn btn-indigo" type="submit">Nhập Markdown</button>
+          <button id="btnSubmitKitImportMd" class="btn btn-primary" type="submit">Nhập Markdown</button>
         </div>
       </form>
     </div>

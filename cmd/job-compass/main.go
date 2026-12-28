@@ -82,7 +82,6 @@ func main() {
 	authMgr, err := auth.NewManager(auth.Config{
 		Store:         st,
 		SessionSecret: os.Getenv("JC_SESSION_SECRET"),
-		APIToken:      os.Getenv("JC_API_TOKEN"),
 		DisableAuth:   *disableAuthFlag,
 	})
 	if err != nil {

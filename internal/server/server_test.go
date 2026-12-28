@@ -91,7 +91,6 @@ func TestAuthFlowAndProtectedRoutes(t *testing.T) {
 		mgr, err := auth.NewManager(auth.Config{
 			Store:         s,
 			SessionSecret: "secret-1",
-			APIToken:      "automation-token-xyz",
 		})
 		if err != nil {
 			t.Fatalf("auth.NewManager: %v", err)
@@ -138,14 +137,23 @@ func TestAuthFlowAndProtectedRoutes(t *testing.T) {
 		t.Fatalf("expected authenticated /me, got %d: %s", meRec.Code, meRec.Body.String())
 	}
 
-	// Bearer token grants access & CORS reflects matching PublicOrigin
+	// Bearer token is rejected (account cookie auth only)
+	badTokReq := httptest.NewRequest(http.MethodGet, "/api/v1/stats", nil)
+	badTokReq.Header.Set("Authorization", "Bearer automation-token-xyz")
+	badTokRec := httptest.NewRecorder()
+	srv.ServeHTTP(badTokRec, badTokReq)
+	if badTokRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for Bearer token, got %d", badTokRec.Code)
+	}
+
+	// Session cookie grants access & CORS reflects matching PublicOrigin
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/stats", nil)
-	req.Header.Set("Authorization", "Bearer automation-token-xyz")
+	req.AddCookie(cookies[0])
 	req.Header.Set("Origin", "https://compass.example.com")
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 stats with Bearer token, got %d", rec.Code)
+		t.Fatalf("expected 200 stats with session cookie, got %d", rec.Code)
 	}
 	if rec.Header().Get("Access-Control-Allow-Origin") != "https://compass.example.com" {
 		t.Fatalf("expected CORS origin header, got %q", rec.Header().Get("Access-Control-Allow-Origin"))

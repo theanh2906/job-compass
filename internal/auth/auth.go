@@ -39,7 +39,6 @@ var (
 type Config struct {
 	Store         *store.Store
 	SessionSecret string
-	APIToken      string
 	DisableAuth   bool
 	SessionTTL    time.Duration
 }
@@ -61,7 +60,6 @@ type sessionClaims struct {
 type Manager struct {
 	store       *store.Store
 	secret      []byte
-	apiToken    string
 	disableAuth bool
 	ttl         time.Duration
 	setupMu     sync.Mutex
@@ -85,7 +83,6 @@ func NewManager(cfg Config) (*Manager, error) {
 	return &Manager{
 		store:       cfg.Store,
 		secret:      secret,
-		apiToken:    strings.TrimSpace(cfg.APIToken),
 		disableAuth: cfg.DisableAuth,
 		ttl:         ttl,
 	}, nil
@@ -256,11 +253,6 @@ func (m *Manager) AuthenticateRequest(r *http.Request) (Principal, bool) {
 	if m.disableAuth {
 		return Principal{Email: "local-dev", Role: "admin", Method: "disabled"}, true
 	}
-	if m.apiToken != "" {
-		if tok := extractAPIToken(r); tok != "" && constantTimeStringEqual(tok, m.apiToken) {
-			return Principal{Email: "api-token", Role: "admin", Method: "token"}, true
-		}
-	}
 	cookie, err := r.Cookie(CookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		return Principal{}, false
@@ -277,26 +269,6 @@ func (m *Manager) AuthenticateRequest(r *http.Request) (Principal, bool) {
 		return Principal{UserID: u.ID, Email: u.Email, Role: u.Role, Method: "cookie"}, true
 	}
 	return Principal{UserID: claims.UID, Email: claims.Email, Role: claims.Role, Method: "cookie"}, true
-}
-
-func extractAPIToken(r *http.Request) string {
-	if r == nil {
-		return ""
-	}
-	if key := strings.TrimSpace(r.Header.Get("X-API-Key")); key != "" {
-		return key
-	}
-	authz := strings.TrimSpace(r.Header.Get("Authorization"))
-	if len(authz) > 7 && strings.EqualFold(authz[:7], "Bearer ") {
-		return strings.TrimSpace(authz[7:])
-	}
-	return ""
-}
-
-func constantTimeStringEqual(a, b string) bool {
-	ha := sha256.Sum256([]byte(a))
-	hb := sha256.Sum256([]byte(b))
-	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
 }
 
 // HashPassword generates a pure-stdlib PBKDF2-HMAC-SHA256 hash (100k iterations, 16B random salt).

@@ -51,12 +51,11 @@ func TestPBKDF2HashAndVerify(t *testing.T) {
 	}
 }
 
-func TestSetupLoginCookieAndToken(t *testing.T) {
+func TestSetupLoginCookieAndRejectsBearerToken(t *testing.T) {
 	st := openAuthTestStore(t)
 	mgr, err := NewManager(Config{
 		Store:         st,
 		SessionSecret: "test-signing-secret",
-		APIToken:      "test-api-token-123",
 	})
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -127,17 +126,17 @@ func TestSetupLoginCookieAndToken(t *testing.T) {
 		t.Fatalf("expected tampered cookie to fail")
 	}
 
-	// Bearer & X-API-Key
+	// Bearer & X-API-Key are no longer supported (cookie-only account auth)
 	bearerReq := httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil)
 	bearerReq.Header.Set("Authorization", "Bearer test-api-token-123")
-	if p, ok := mgr.AuthenticateRequest(bearerReq); !ok || p.Method != "token" {
-		t.Fatalf("expected bearer token auth, got ok=%v p=%+v", ok, p)
+	if _, ok := mgr.AuthenticateRequest(bearerReq); ok {
+		t.Fatalf("expected bearer token auth to be rejected")
 	}
 
 	apiKeyReq := httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil)
 	apiKeyReq.Header.Set("X-API-Key", "test-api-token-123")
-	if p, ok := mgr.AuthenticateRequest(apiKeyReq); !ok || p.Method != "token" {
-		t.Fatalf("expected X-API-Key auth, got ok=%v p=%+v", ok, p)
+	if _, ok := mgr.AuthenticateRequest(apiKeyReq); ok {
+		t.Fatalf("expected X-API-Key auth to be rejected")
 	}
 }
 

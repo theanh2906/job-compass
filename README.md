@@ -28,7 +28,7 @@ Cấu hình mặc định khớp với hạ tầng `deploymenthub_proxy` + Traef
 
 ```bash
 cp .env.example .env
-# Điền JC_ADMIN_EMAIL, JC_ADMIN_PASSWORD, JC_API_TOKEN, JC_SESSION_SECRET thật trong .env
+# Điền JC_ADMIN_EMAIL, JC_ADMIN_PASSWORD, JC_SESSION_SECRET thật trong .env
 docker compose up -d --build
 ```
 
@@ -38,16 +38,21 @@ docker compose up -d --build
 
 ---
 
-## 3. Sử dụng API Token cho AI Scrum Team
+## 3. Xác thực tài khoản & REST API
 
-Khi `JC_API_TOKEN` được cấu hình, các script hoặc AI agents có thể gọi REST API trực tiếp qua Bearer token mà không cần đăng nhập cookie:
+Job Compass sử dụng **duy nhất xác thực tài khoản + HttpOnly cookie (`jc_session`)** (không dùng API token). Với script tự động hóa, đăng nhập qua `POST /api/v1/auth/login` để lấy session cookie:
 
 ```bash
-curl -H "Authorization: Bearer $JC_API_TOKEN" http://127.0.0.1:4280/api/v1/jobs
+curl -c cookies.txt -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"<your-password>"}' \
+  http://127.0.0.1:4280/api/v1/auth/login
+
+curl -b cookies.txt http://127.0.0.1:4280/api/v1/jobs
 ```
 
 Các endpoint chính:
 - `GET  /api/v1/health` — Kiểm tra trạng thái service (public).
+- `POST /api/v1/auth/login` — Đăng nhập lấy cookie phiên `jc_session`.
 - `POST /api/v1/jobs/import` — Import danh sách job từ JSON hoặc `window.NZ_JOBS = [...]` (`rawJs`).
 - `POST /api/v1/jobs/check-all` — Chạy Link Health Checker (phát hiện ZEIL `__NEXT_DATA__`, Ashby `isListed`, SmartRecruiters, Greenhouse, Lever, Workable, HTTP 404/410 & closed phrases).
 - `POST /api/v1/kits/import-markdown` — Import Application Kits từ Markdown (`cover_letter`, `cv`, `screening_qa`).
@@ -57,20 +62,21 @@ Các endpoint chính:
 
 ## 4. Import dữ liệu seed `JOB-NZ-1` bằng PowerShell 7
 
-Script `scripts/import-nz-seed.ps1` (`#Requires -Version 7`) đọc trực tiếp 3 file seed local (`jobs-data.js`, `cover-letters-nz.md`, `screening-answers-nz.md`) và đẩy lên API của Job Compass:
+Script `scripts/import-nz-seed.ps1` (`#Requires -Version 7`) đọc trực tiếp 3 file seed local (`jobs-data.js`, `cover-letters-nz.md`, `screening-answers-nz.md`), đăng nhập bằng tài khoản admin (session cookie `jc_session`) và đẩy lên API của Job Compass:
 
 ```powershell
 # Chạy thử (DryRun) để kiểm tra số lượng job/markdown trước khi gửi
 pwsh -NoProfile -File .\scripts\import-nz-seed.ps1 -DryRun
 
-# Import thật vào server đang chạy (dùng JC_API_TOKEN từ biến môi trường)
-$env:JC_API_TOKEN = "<your-api-token>"
-pwsh -NoProfile -File .\scripts\import-nz-seed.ps1 -BaseUrl "http://127.0.0.1:4280"
+# Import thật vào server đang chạy (dùng email/password admin)
+$env:JC_ADMIN_EMAIL = "admin@example.com"
+$env:JC_ADMIN_PASSWORD = "<your-password>"
+pwsh -NoProfile -File .\scripts\import-nz-seed.ps1 -BaseUrl "https://jobs.bennasolutions.com"
 ```
 
 Tham số hỗ trợ:
 - `-BaseUrl`: URL server Job Compass (mặc định `http://127.0.0.1:4280`).
-- `-ApiToken`: Bearer token (mặc định đọc từ `$env:JC_API_TOKEN`).
+- `-Email` / `-Password`: Tài khoản admin (mặc định đọc từ `$env:JC_ADMIN_EMAIL` / `$env:JC_ADMIN_PASSWORD`).
 - `-SeedDir`: Thư mục chứa `jobs-data.js`, `cover-letters-nz.md`, `screening-answers-nz.md` (mặc định `E:\ScrumDrive\orchestration\JOB-NZ-1`).
 - `-DryRun` / `-WhatIf`: Kiểm tra payload và hiển thị tóm tắt mà không thực hiện ghi dữ liệu.
 

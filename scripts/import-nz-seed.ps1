@@ -10,7 +10,10 @@ param(
     [string]$BaseUrl = 'http://127.0.0.1:4280',
 
     [Parameter()]
-    [string]$ApiToken = $env:JC_API_TOKEN,
+    [string]$Email = $env:JC_ADMIN_EMAIL,
+
+    [Parameter()]
+    [string]$Password = $env:JC_ADMIN_PASSWORD,
 
     [Parameter()]
     [string]$SeedDir = 'E:\ScrumDrive\orchestration\JOB-NZ-1',
@@ -43,7 +46,7 @@ function Invoke-JobCompassPost {
     param(
         [Parameter(Mandatory)][string]$Url,
         [Parameter(Mandatory)][hashtable]$Body,
-        [Parameter(Mandatory)][hashtable]$Headers,
+        [Parameter()][object]$WebSession,
         [Parameter(Mandatory)][string]$ActionLabel,
         [Parameter(Mandatory)][bool]$IsDryRun
     )
@@ -56,7 +59,11 @@ function Invoke-JobCompassPost {
         return [pscustomobject]@{ dryRun = $true; url = $Url; bytes = $payloadBytes }
     }
 
-    return Invoke-RestMethod -Method Post -Uri $Url -Headers $Headers `
+    if ($null -ne $WebSession) {
+        return Invoke-RestMethod -Method Post -Uri $Url -WebSession $WebSession `
+            -ContentType 'application/json; charset=utf-8' -Body $jsonPayload
+    }
+    return Invoke-RestMethod -Method Post -Uri $Url `
         -ContentType 'application/json; charset=utf-8' -Body $jsonPayload
 }
 
@@ -80,15 +87,22 @@ $screeningMd = Get-Content -LiteralPath $screeningFile -Raw -Encoding utf8
 $estimatedJobs = Get-EstimatedJobCount -RawJs $rawJs
 
 $cleanBase = $BaseUrl.TrimEnd('/')
-$headers = @{}
-if (-not [string]::IsNullOrWhiteSpace($ApiToken)) {
-    $headers['Authorization'] = "Bearer $($ApiToken.Trim())"
-}
-elseif (-not $DryRun -and -not $WhatIfPreference) {
-    Write-Warning 'ApiToken is empty; requests will only succeed if JC_DISABLE_AUTH=true on the server.'
-}
-
 $isDryRun = [bool]$DryRun
+$jcSession = $null
+
+if (-not $isDryRun -and -not $WhatIfPreference) {
+    if (-not [string]::IsNullOrWhiteSpace($Email) -and -not [string]::IsNullOrWhiteSpace($Password)) {
+        $loginBody = @{ email = $Email.Trim(); password = $Password } | ConvertTo-Json -Compress
+        $null = Invoke-RestMethod -Method Post -Uri "$cleanBase/api/v1/auth/login" `
+            -SessionVariable jcSession `
+            -ContentType 'application/json; charset=utf-8' `
+            -Body $loginBody
+        Write-Host ("Authenticated as {0}" -f $Email.Trim())
+    }
+    else {
+        Write-Warning 'Email/Password not provided; requests will only succeed if JC_DISABLE_AUTH=true on the server.'
+    }
+}
 
 Write-Host ("Seed dir      : {0}" -f $SeedDir)
 Write-Host ("Target server : {0}" -f $cleanBase)
@@ -97,21 +111,21 @@ Write-Host ("Estimated jobs: {0}" -f $estimatedJobs)
 $jobsRes = Invoke-JobCompassPost `
     -Url "$cleanBase/api/v1/jobs/import" `
     -Body @{ rawJs = $rawJs; defaultCountry = 'NZ' } `
-    -Headers $headers `
+    -WebSession $jcSession `
     -ActionLabel "Import $estimatedJobs NZ jobs" `
     -IsDryRun $isDryRun
 
 $coverRes = Invoke-JobCompassPost `
     -Url "$cleanBase/api/v1/kits/import-markdown" `
     -Body @{ kind = 'cover_letter'; market = 'NZ'; markdown = $coverMd } `
-    -Headers $headers `
+    -WebSession $jcSession `
     -ActionLabel 'Import NZ cover letters' `
     -IsDryRun $isDryRun
 
 $screeningRes = Invoke-JobCompassPost `
     -Url "$cleanBase/api/v1/kits/import-markdown" `
     -Body @{ kind = 'screening_qa'; market = 'NZ'; markdown = $screeningMd } `
-    -Headers $headers `
+    -WebSession $jcSession `
     -ActionLabel 'Import NZ screening Q&A' `
     -IsDryRun $isDryRun
 

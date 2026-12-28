@@ -3,6 +3,14 @@
 
   var STORAGE_THEME = "job_compass_theme_v1";
   var STORAGE_VIEW_MODE = "job_compass_view_mode_v1";
+  var STORAGE_LAST_AUTO_SYNC = "job_compass_last_auto_sync_ms";
+  var AUTO_SYNC_COOLDOWN_MS = 15 * 60 * 1000;
+  var TAB_TITLES = {
+    jobs: "Danh sách việc làm",
+    kanban: "Kanban Pipeline",
+    kits: "Bộ hồ sơ ứng tuyển",
+    sources: "Nguồn tin & Link Health"
+  };
   var KANBAN_STATUSES = ["saved", "shortlist", "applied", "interview", "offer", "rejected"];
   var ALL_STATUSES = ["saved", "shortlist", "applied", "interview", "offer", "rejected", "archived"];
 
@@ -391,6 +399,16 @@
     return out;
   }
 
+  function shouldAutoSyncSources(sources, lastSyncMs, nowMs, cooldownMs) {
+    var list = Array.isArray(sources) ? sources : [];
+    var hasEnabled = list.some(function (s) { return Boolean(s && s.enabled); });
+    if (!hasEnabled) return false;
+    var cd = Number(cooldownMs) > 0 ? Number(cooldownMs) : AUTO_SYNC_COOLDOWN_MS;
+    var last = Number(lastSyncMs) || 0;
+    if (last <= 0) return true;
+    return (Number(nowMs) - last) >= cd;
+  }
+
   var utils = {
     escapeHtml: escapeHtml,
     safeHttpUrl: safeHttpUrl,
@@ -408,7 +426,8 @@
     computeKanbanTransition: computeKanbanTransition,
     parseJobsImportInput: parseJobsImportInput,
     parseMarkdownKits: parseMarkdownKits,
-    fillPlaceholders: fillPlaceholders
+    fillPlaceholders: fillPlaceholders,
+    shouldAutoSyncSources: shouldAutoSyncSources
   };
 
   var state = {
@@ -418,6 +437,10 @@
     sources: [],
     activeTab: "jobs",
     viewMode: "cards",
+    refreshing: false,
+    lastRefreshedAt: 0,
+    activeQuickFilter: "all",
+    activeKpiFilter: "",
     auth: { authenticated: false, authRequired: false, needsSetup: false, email: "" },
     health: { ok: false, version: "" },
     kitVars: { company: "", role: "", location: "", manager: "", notice: "", salary: "" }
@@ -531,10 +554,10 @@
   }
 
   function applyTheme(theme) {
-    var next = theme === "light" ? "light" : "dark";
+    var next = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", next);
     var btn = byId("btnThemeToggle");
-    if (btn) btn.textContent = next === "dark" ? "Giao diện Sáng" : "Giao diện Tối";
+    if (btn) btn.textContent = next === "dark" ? "Chế độ Sáng" : "Chế độ Tối";
     try { localStorage.setItem(STORAGE_THEME, next); } catch (_) {}
   }
 
@@ -694,8 +717,71 @@
     }).join("");
   }
 
+  function countActiveAdvancedFilters() {
+    var count = 0;
+    if (byId("filterCountry") && byId("filterCountry").value !== "ALL") count += 1;
+    if (byId("filterWorkMode") && byId("filterWorkMode").value !== "ALL") count += 1;
+    if (byId("filterTrack") && byId("filterTrack").value !== "ALL") count += 1;
+    if (byId("filterStatus") && byId("filterStatus").value !== "ALL") count += 1;
+    if (byId("filterVisa") && byId("filterVisa").value !== "ALL") count += 1;
+    if (byId("filterHealth") && byId("filterHealth").value !== "ALL") count += 1;
+    if (byId("filterScore") && (Number(byId("filterScore").value) || 0) > 0) count += 1;
+    if (byId("sortBy") && byId("sortBy").value !== "score-desc") count += 1;
+    return count;
+  }
+
+  function syncFilterIndicators() {
+    var f = getCurrentFilters();
+    var advCount = countActiveAdvancedFilters();
+    var badge = byId("advancedFilterCount");
+    if (badge) {
+      badge.textContent = String(advCount);
+      badge.classList.toggle("hidden", advCount === 0);
+    }
+
+    var activeQuick = "all";
+    if (f.workMode === "remote" && f.status === "ALL" && f.minScore === 0 && f.healthStatus === "ALL") {
+      activeQuick = "remote";
+    } else if (f.minScore >= 8.5 && f.status === "ALL" && f.workMode === "ALL") {
+      activeQuick = "high";
+    } else if (f.status === "shortlist") {
+      activeQuick = "shortlist";
+    } else if (f.status === "applied") {
+      activeQuick = "applied";
+    } else if (advCount > 0) {
+      activeQuick = "";
+    }
+    state.activeQuickFilter = activeQuick;
+    document.querySelectorAll("#quickFilterBar [data-quick-filter]").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-quick-filter") === activeQuick);
+    });
+
+    var activeKpi = "";
+    if (f.minScore >= 8.5 && f.status === "ALL" && f.healthStatus === "ALL") activeKpi = "high";
+    else if (f.status === "shortlist") activeKpi = "shortlist";
+    else if (f.status === "applied") activeKpi = "applied";
+    else if (f.status === "interview") activeKpi = "interview";
+    else if (f.healthStatus === "open") activeKpi = "open";
+    else if (advCount === 0 && !f.search) activeKpi = "all";
+    state.activeKpiFilter = activeKpi;
+    document.querySelectorAll("#kpiGrid [data-kpi-filter]").forEach(function (card) {
+      card.classList.toggle("active", card.getAttribute("data-kpi-filter") === activeKpi);
+    });
+  }
+
+  function resetAllJobFilters() {
+    if (byId("filterSearch")) byId("filterSearch").value = "";
+    ["filterCountry", "filterWorkMode", "filterTrack", "filterStatus", "filterVisa", "filterHealth"].forEach(function (id) {
+      if (byId(id)) byId(id).value = "ALL";
+    });
+    if (byId("filterScore")) byId("filterScore").value = "0";
+    if (byId("filterScoreVal")) byId("filterScoreVal").textContent = "Tất cả";
+    if (byId("sortBy")) byId("sortBy").value = "score-desc";
+  }
+
   function renderJobs() {
     renderKpis();
+    syncFilterIndicators();
     var container = byId("jobsContainer");
     var emptyEl = byId("jobsEmptyState");
     var summaryEl = byId("resultsSummary");
@@ -710,8 +796,16 @@
       container.innerHTML = "";
       emptyEl.classList.remove("hidden");
       emptyEl.innerHTML =
-        "<h3>Chưa có việc làm nào</h3>" +
-        "<p>Bấm <strong>+ Thêm việc làm</strong>, dùng <strong>Nhập / Xuất</strong> để nạp JSON / <code>jobs-data.js</code>, hoặc cấu hình nguồn ở tab <strong>Nguồn tin &amp; Link Health</strong>.</p>";
+        '<div class="empty-icon" aria-hidden="true">' +
+          '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>' +
+        "</div>" +
+        "<h3>Chưa có việc làm nào trong kho dữ liệu</h3>" +
+        "<p>Thêm tin đầu tiên thủ công, nhập file JSON / <code>jobs-data.js</code>, hoặc kết nối nguồn ATS tự động (Ashby, Greenhouse, Lever, Remotive...).</p>" +
+        '<div class="empty-actions">' +
+          '<button class="btn btn-primary" type="button" data-empty-action="add-job">+ Thêm việc làm</button>' +
+          '<button class="btn" type="button" data-empty-action="import-jobs">Nhập JSON / jobs-data.js</button>' +
+          '<button class="btn" type="button" data-empty-action="open-sources">Thêm nguồn Auto-Scraper</button>' +
+        "</div>";
       return;
     }
 
@@ -818,6 +912,9 @@
     document.querySelectorAll(".tab-btn").forEach(function (btn) {
       btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
     });
+    if (byId("workspaceTitle")) {
+      byId("workspaceTitle").textContent = TAB_TITLES[tabName] || "Job Compass";
+    }
     if (byId("viewJobs")) byId("viewJobs").classList.toggle("hidden", tabName !== "jobs");
     if (byId("viewKanban")) byId("viewKanban").classList.toggle("hidden", tabName !== "kanban");
     if (byId("viewKits")) byId("viewKits").classList.toggle("hidden", tabName !== "kits");
@@ -967,6 +1064,39 @@
     }
   }
 
+  function formatClockTime(ts) {
+    var d = new Date(ts || Date.now());
+    var hh = String(d.getHours()).padStart(2, "0");
+    var mm = String(d.getMinutes()).padStart(2, "0");
+    return hh + ":" + mm;
+  }
+
+  function readLastAutoSyncMs() {
+    try {
+      return Number(localStorage.getItem(STORAGE_LAST_AUTO_SYNC)) || 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function writeLastAutoSyncMs(ts) {
+    try {
+      localStorage.setItem(STORAGE_LAST_AUTO_SYNC, String(ts));
+    } catch (_) {}
+  }
+
+  function setRefreshUiState(busy, label) {
+    var btn = byId("btnManualRefresh");
+    if (btn) {
+      btn.disabled = Boolean(busy);
+      btn.classList.toggle("is-spinning", Boolean(busy));
+    }
+    var txt = byId("lastRefreshedText");
+    if (txt && label) {
+      txt.textContent = label;
+    }
+  }
+
   function refreshData() {
     return Promise.all([
       api.listJobs().then(function (p) { state.jobs = unwrapItems(p).map(normalizeJob); }),
@@ -974,9 +1104,75 @@
       api.listKits().then(function (p) { state.kits = unwrapItems(p); }),
       api.listSources().then(function (p) { state.sources = unwrapItems(p); })
     ]).then(function () {
+      state.lastRefreshedAt = Date.now();
       refreshJobFilterOptions();
       renderAll();
     });
+  }
+
+  function runRefreshCycle(opts) {
+    var options = opts || {};
+    var forceSync = Boolean(options.forceSync);
+    var silent = Boolean(options.silent);
+    if (state.refreshing) return Promise.resolve();
+    state.refreshing = true;
+    setRefreshUiState(true, "Đang làm mới dữ liệu...");
+
+    var prevJobCount = state.jobs.length;
+    return refreshData()
+      .then(function () {
+        var now = Date.now();
+        var hasEnabledSources = state.sources.some(function (s) { return Boolean(s && s.enabled); });
+        var needSync = forceSync
+          ? hasEnabledSources
+          : shouldAutoSyncSources(state.sources, readLastAutoSyncMs(), now, AUTO_SYNC_COOLDOWN_MS);
+
+        if (!needSync) {
+          setRefreshUiState(false, "Cập nhật lúc " + formatClockTime(state.lastRefreshedAt));
+          if (!silent) {
+            showToast(forceSync && !hasEnabledSources
+              ? "Đã làm mới dữ liệu (chưa có nguồn Auto-Scraper đang bật)"
+              : "Đã làm mới dữ liệu");
+          }
+          return null;
+        }
+
+        setRefreshUiState(true, "Đang đồng bộ nguồn ATS...");
+        return api.syncAllSources()
+          .then(function () {
+            writeLastAutoSyncMs(Date.now());
+            return refreshData();
+          })
+          .then(function () {
+            var added = state.jobs.length - prevJobCount;
+            setRefreshUiState(false, "Đã đồng bộ lúc " + formatClockTime(state.lastRefreshedAt));
+            if (!silent) {
+              showToast(added > 0
+                ? ("Đã đồng bộ nguồn (+" + added + " việc làm mới)")
+                : "Đã đồng bộ tất cả nguồn");
+            } else if (added > 0) {
+              showToast("Tự động cập nhật +" + added + " việc làm mới");
+            }
+          })
+          .catch(function (syncErr) {
+            setRefreshUiState(false, "Cập nhật lúc " + formatClockTime(state.lastRefreshedAt) + " · lỗi đồng bộ nguồn");
+            if (!silent) {
+              showToast("Đồng bộ nguồn lỗi: " + (syncErr ? syncErr.message : "unknown"));
+            }
+          });
+      })
+      .catch(function (err) {
+        setRefreshUiState(false, "Không thể làm mới dữ liệu");
+        if (!silent) showToast("Làm mới thất bại: " + (err ? err.message : "unknown"));
+      })
+      .finally(function () {
+        state.refreshing = false;
+        var btn = byId("btnManualRefresh");
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove("is-spinning");
+        }
+      });
   }
 
   function renderAll() {
@@ -1007,7 +1203,7 @@
         };
         renderAuthGate();
         if (!state.auth.authRequired || state.auth.authenticated) {
-          return refreshData();
+          return runRefreshCycle({ forceSync: false, silent: true });
         }
         return null;
       })
@@ -1129,16 +1325,94 @@
 
     if (byId("btnResetFilters")) {
       byId("btnResetFilters").addEventListener("click", function () {
-        ["filterSearch"].forEach(function (id) { if (byId(id)) byId(id).value = ""; });
-        ["filterCountry", "filterWorkMode", "filterTrack", "filterStatus", "filterVisa", "filterHealth"].forEach(function (id) {
-          if (byId(id)) byId(id).value = "ALL";
-        });
-        if (byId("filterScore")) byId("filterScore").value = "0";
-        if (byId("filterScoreVal")) byId("filterScoreVal").textContent = "Tất cả";
-        if (byId("sortBy")) byId("sortBy").value = "score-desc";
+        resetAllJobFilters();
         renderJobs();
       });
     }
+
+    if (byId("btnManualRefresh")) {
+      byId("btnManualRefresh").addEventListener("click", function () {
+        runRefreshCycle({ forceSync: true, silent: false });
+      });
+    }
+
+    if (byId("btnToggleAdvancedFilters")) {
+      byId("btnToggleAdvancedFilters").addEventListener("click", function () {
+        var panel = byId("advancedFiltersPanel");
+        var btn = byId("btnToggleAdvancedFilters");
+        if (!panel || !btn) return;
+        var willOpen = panel.classList.contains("hidden");
+        panel.classList.toggle("hidden", !willOpen);
+        btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+    }
+
+    if (byId("quickFilterBar")) {
+      byId("quickFilterBar").addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-quick-filter]");
+        if (!btn) return;
+        var key = btn.getAttribute("data-quick-filter");
+        var searchVal = byId("filterSearch") ? byId("filterSearch").value : "";
+        resetAllJobFilters();
+        if (byId("filterSearch")) byId("filterSearch").value = searchVal;
+        if (key === "remote" && byId("filterWorkMode")) byId("filterWorkMode").value = "remote";
+        if (key === "high" && byId("filterScore")) {
+          byId("filterScore").value = "8.5";
+          if (byId("filterScoreVal")) byId("filterScoreVal").textContent = "8.5/10";
+        }
+        if (key === "shortlist" && byId("filterStatus")) byId("filterStatus").value = "shortlist";
+        if (key === "applied" && byId("filterStatus")) byId("filterStatus").value = "applied";
+        renderJobs();
+      });
+    }
+
+    if (byId("kpiGrid")) {
+      byId("kpiGrid").addEventListener("click", function (ev) {
+        var card = ev.target.closest("[data-kpi-filter]");
+        if (!card) return;
+        var key = card.getAttribute("data-kpi-filter");
+        var toggleOff = state.activeKpiFilter === key && key !== "all";
+        resetAllJobFilters();
+        if (!toggleOff) {
+          if (key === "high" && byId("filterScore")) {
+            byId("filterScore").value = "8.5";
+            if (byId("filterScoreVal")) byId("filterScoreVal").textContent = "8.5/10";
+          } else if (key === "shortlist" && byId("filterStatus")) {
+            byId("filterStatus").value = "shortlist";
+          } else if (key === "applied" && byId("filterStatus")) {
+            byId("filterStatus").value = "applied";
+          } else if (key === "interview" && byId("filterStatus")) {
+            byId("filterStatus").value = "interview";
+          } else if (key === "open" && byId("filterHealth")) {
+            byId("filterHealth").value = "open";
+          }
+        }
+        renderJobs();
+      });
+    }
+
+    if (byId("jobsEmptyState")) {
+      byId("jobsEmptyState").addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-empty-action]");
+        if (!btn) return;
+        var action = btn.getAttribute("data-empty-action");
+        if (action === "add-job") openJobModal(null);
+        else if (action === "import-jobs" && byId("importExportBackdrop")) {
+          if (byId("importJobsError")) byId("importJobsError").classList.add("hidden");
+          byId("importExportBackdrop").classList.remove("hidden");
+        } else if (action === "open-sources") {
+          switchTab("sources");
+        }
+      });
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") return;
+      if (state.auth.authRequired && !state.auth.authenticated) return;
+      if (Date.now() - (state.lastRefreshedAt || 0) >= 60000) {
+        runRefreshCycle({ forceSync: false, silent: true });
+      }
+    });
 
     [byId("btnViewCards"), byId("btnViewTable")].forEach(function (btn) {
       if (!btn) return;
@@ -1404,10 +1678,10 @@
 
   function init() {
     if (typeof document === "undefined") return;
-    var savedTheme = "dark";
+    var savedTheme = "light";
     var savedView = "cards";
     try {
-      savedTheme = localStorage.getItem(STORAGE_THEME) || "dark";
+      savedTheme = localStorage.getItem(STORAGE_THEME) || "light";
       savedView = localStorage.getItem(STORAGE_VIEW_MODE) || "cards";
     } catch (_) {}
     state.viewMode = savedView === "table" ? "table" : "cards";

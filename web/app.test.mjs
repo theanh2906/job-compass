@@ -194,3 +194,14 @@ test("static hygiene: zero CDN URLs, zero inline on* handlers, zero PII, valid e
   }
   assert.match(embedGo, /var Assets embed\.FS/);
 });
+
+test("shouldAutoSyncSources enforces enabled sources and cooldown window", () => {
+  const jc = loadAppContext();
+  const cd = 15 * 60 * 1000;
+  const now = 2_000_000;
+  assert.equal(jc.utils.shouldAutoSyncSources([], 0, now, cd), false);
+  assert.equal(jc.utils.shouldAutoSyncSources([{ enabled: false }], 0, now, cd), false);
+  assert.equal(jc.utils.shouldAutoSyncSources([{ enabled: true }], 0, now, cd), true);
+  assert.equal(jc.utils.shouldAutoSyncSources([{ enabled: true }], now - 60_000, now, cd), false);
+  assert.equal(jc.utils.shouldAutoSyncSources([{ enabled: true }], now - cd, now, cd), true);
+});
