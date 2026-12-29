@@ -67,6 +67,22 @@ func parseHealthInterval(raw string) time.Duration {
 	return d
 }
 
+func parseSyncInterval(raw string) time.Duration {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 4 * time.Hour
+	}
+	if trimmed == "0" {
+		return 0
+	}
+	d, err := time.ParseDuration(trimmed)
+	if err != nil || d <= 0 {
+		log.Printf("ignoring invalid JC_SYNC_INTERVAL=%q (using default 4h)", raw)
+		return 4 * time.Hour
+	}
+	return d
+}
+
 func main() {
 	addr := flag.String("addr", resolveAddr(), "HTTP listen address")
 	dbPath := flag.String("db", resolveDBPath(), "SQLite database path")
@@ -105,6 +121,17 @@ func main() {
 	scraper := ingest.NewScraper(ingest.CheckerOptions{})
 	ingestSvc := newIngestAdapter(st, checker, scraper)
 
+	var seededSources int
+	if !envBool("JC_DISABLE_DEFAULT_SOURCES") {
+		var seededKits int
+		seededSources, seededKits, err = bootstrapStarterData(ctx, st)
+		if err != nil {
+			log.Printf("bootstrap starter data error: %v", err)
+		} else if seededSources > 0 || seededKits > 0 {
+			log.Printf("seeded starter data: sources=%d kits=%d", seededSources, seededKits)
+		}
+	}
+
 	srvHandler, err := server.New(server.Options{
 		Store:        st,
 		Auth:         authMgr,
@@ -120,6 +147,16 @@ func main() {
 
 	if interval := parseHealthInterval(os.Getenv("JC_HEALTHCHECK_INTERVAL")); interval > 0 {
 		go runHealthTicker(ctx, interval, ingestSvc)
+	}
+
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("JC_SYNC_ON_STARTUP")), "false") {
+		counts, countErr := st.HealthCounts(ctx)
+		if countErr == nil && (counts["jobs"] == 0 || seededSources > 0) {
+			go runSourceSyncOnce(ctx, ingestSvc, "startup")
+		}
+	}
+	if syncInterval := parseSyncInterval(os.Getenv("JC_SYNC_INTERVAL")); syncInterval > 0 {
+		go runSourceSyncTicker(ctx, syncInterval, ingestSvc)
 	}
 
 	httpServer := &http.Server{
@@ -168,6 +205,43 @@ func runHealthTicker(ctx context.Context, interval time.Duration, ingestSvc serv
 			}
 			log.Printf("background health check done: checked=%d open=%d closed=%d unknown=%d",
 				res.Checked, res.Open, res.Closed, res.Unknown)
+		}
+	}
+}
+
+func runSourceSyncOnce(ctx context.Context, ingestSvc server.IngestService, reason string) {
+	syncCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	results, err := ingestSvc.SyncAllSources(syncCtx)
+	if err != nil && ctx.Err() == nil {
+		log.Printf("%s source sync error: %v", reason, err)
+		return
+	}
+	var okCount, errCount, totalFetched, totalAdded, totalUpdated int
+	for _, r := range results {
+		if r.Status == "ok" {
+			okCount++
+		} else {
+			errCount++
+		}
+		totalFetched += r.Fetched
+		totalAdded += r.Added
+		totalUpdated += r.Updated
+	}
+	log.Printf("%s source sync done: sources=%d ok=%d err=%d fetched=%d added=%d updated=%d",
+		reason, len(results), okCount, errCount, totalFetched, totalAdded, totalUpdated)
+}
+
+func runSourceSyncTicker(ctx context.Context, interval time.Duration, ingestSvc server.IngestService) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	log.Printf("background source sync ticker enabled (interval=%s)", interval)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runSourceSyncOnce(ctx, ingestSvc, "periodic")
 		}
 	}
 }

@@ -4,12 +4,18 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"job-compass/internal/ingest"
 	"job-compass/internal/model"
 	"job-compass/internal/server"
 	"job-compass/internal/store"
+)
+
+const (
+	defaultMaxItemsPerSource = 25
+	maxSyncWorkers           = 4
 )
 
 type ingestAdapter struct {
@@ -92,14 +98,40 @@ func (a *ingestAdapter) SyncAllSources(ctx context.Context) ([]server.SyncResult
 	if err != nil {
 		return nil, err
 	}
-	results := make([]server.SyncResult, 0, len(sources))
+	enabled := make([]model.ScraperSource, 0, len(sources))
 	for _, src := range sources {
-		if !src.Enabled {
-			continue
+		if src.Enabled {
+			enabled = append(enabled, src)
 		}
-		res, _ := a.syncOneSource(ctx, src)
-		results = append(results, res)
 	}
+	if len(enabled) == 0 {
+		return []server.SyncResult{}, nil
+	}
+
+	results := make([]server.SyncResult, len(enabled))
+	sem := make(chan struct{}, maxSyncWorkers)
+	var wg sync.WaitGroup
+	for i, src := range enabled {
+		wg.Add(1)
+		go func(idx int, s model.ScraperSource) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				results[idx] = server.SyncResult{
+					SourceID:   s.ID,
+					SourceName: s.Name,
+					Status:     "error",
+					Error:      ctx.Err().Error(),
+				}
+				return
+			}
+			res, _ := a.syncOneSource(ctx, s)
+			results[idx] = res
+		}(i, src)
+	}
+	wg.Wait()
 	return results, nil
 }
 
@@ -112,6 +144,7 @@ func (a *ingestAdapter) syncOneSource(ctx context.Context, src model.ScraperSour
 		Endpoint:       src.BoardToken,
 		Keywords:       src.Keywords,
 		DefaultCountry: src.Country,
+		MaxItems:       defaultMaxItemsPerSource,
 	}
 
 	scraped, err := a.scraper.ScrapeSource(ctx, spec)
@@ -205,25 +238,69 @@ func toModelJob(item ingest.ScrapedJob, src model.ScraperSource) model.Job {
 		whyFit = strings.TrimSpace(whyFit[:277]) + "..."
 	}
 
+	nowRFC3339 := time.Now().UTC().Format(time.RFC3339)
+	visaSignal := firstNonEmpty(src.DefaultVisa, "Check Visa")
+	matchScore := computeScrapedMatchScore(item, visaSignal, workMode, track)
+
 	return model.Job{
-		Source:       firstNonEmpty(item.Source, src.Name, src.Provider),
-		Title:        item.Title,
-		Company:      firstNonEmpty(item.Company, src.Name),
-		Country:      country,
-		Location:     item.Location,
-		WorkMode:     workMode,
-		Track:        track,
-		URL:          item.URL,
-		Salary:       item.Salary,
-		VisaSignal:   firstNonEmpty(src.DefaultVisa, "Check Visa"),
-		MatchScore:   7,
-		StackMatched: item.Tags,
-		WhyFit:       whyFit,
-		Status:       model.StatusSaved,
-		HealthStatus: model.HealthUnverified,
-		VerifiedDate: verifiedDate,
-		IsNew:        true,
+		Source:         firstNonEmpty(item.Source, src.Name, src.Provider),
+		Title:          item.Title,
+		Company:        firstNonEmpty(item.Company, src.Name),
+		Country:        country,
+		Location:       item.Location,
+		WorkMode:       workMode,
+		Track:          track,
+		URL:            item.URL,
+		Salary:         item.Salary,
+		VisaSignal:     visaSignal,
+		MatchScore:     matchScore,
+		StackMatched:   item.Tags,
+		WhyFit:         whyFit,
+		Status:         model.StatusSaved,
+		HealthStatus:   model.HealthOpen,
+		HealthHTTPCode: 200,
+		HealthDetail:   "Active via " + src.Provider + " ATS",
+		LastCheckedAt:  nowRFC3339,
+		VerifiedDate:   verifiedDate,
+		IsNew:          true,
 	}
+}
+
+func computeScrapedMatchScore(item ingest.ScrapedJob, visaSignal, workMode, track string) int {
+	score := 7.0
+	if workMode == model.WorkModeRemote || workMode == model.WorkModeHybrid {
+		score += 0.5
+	}
+	if strings.TrimSpace(item.Salary) != "" {
+		score += 0.5
+	}
+	if !item.PublishedAt.IsZero() && time.Since(item.PublishedAt) <= 14*24*time.Hour {
+		score += 0.5
+	}
+	if len(item.Tags) >= 2 {
+		score += 0.5
+	}
+	lowerVisa := strings.ToLower(visaSignal)
+	if strings.Contains(lowerVisa, "sponsor") ||
+		strings.Contains(lowerVisa, "relocation") ||
+		strings.Contains(lowerVisa, "accredited") ||
+		strings.Contains(lowerVisa, "worldwide") {
+		score += 0.5
+	}
+	if score < 6.5 {
+		score = 6.5
+	}
+	if score > 9.5 {
+		score = 9.5
+	}
+	rounded := int(score + 0.5)
+	if rounded < 6 {
+		return 6
+	}
+	if rounded > 9 {
+		return 9
+	}
+	return rounded
 }
 
 func firstNonEmpty(values ...string) string {

@@ -28,7 +28,7 @@ type Scraper struct {
 // NewScraper constructs an SSRF-protected Scraper.
 func NewScraper(opts CheckerOptions) *Scraper {
 	if opts.Timeout <= 0 {
-		opts.Timeout = defaultRequestTimeout
+		opts.Timeout = defaultScraperTimeout
 	}
 	if strings.TrimSpace(opts.UserAgent) == "" {
 		opts.UserAgent = "JobCompassBot/1.0 (+https://jobs.bennasolutions.com)"
@@ -130,7 +130,7 @@ func (s *Scraper) fetchJSON(ctx context.Context, rawURL string) ([]byte, error) 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("scrape %s returned http %d", rawURL, resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
+	return io.ReadAll(io.LimitReader(resp.Body, maxScraperBodyBytes))
 }
 
 func parseAshbyJobs(body []byte, spec SourceSpec) ([]ScrapedJob, error) {

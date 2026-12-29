@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"job-compass/internal/ingest"
 	"job-compass/internal/model"
@@ -157,5 +158,51 @@ func TestIngestAdapterSyncSourceAndSyncAll(t *testing.T) {
 	disabledFetched, err := st.GetSource(ctx, srcDisabled.ID)
 	if err != nil || disabledFetched.LastRunAt != "" {
 		t.Fatalf("disabled source should not run: err=%v src=%+v", err, disabledFetched)
+	}
+}
+
+func TestBootstrapStarterDataAndScrapedEnrichment(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+
+	src1, kit1, err := bootstrapStarterData(ctx, st)
+	if err != nil {
+		t.Fatalf("first bootstrapStarterData: %v", err)
+	}
+	if src1 != 10 || kit1 != 3 {
+		t.Fatalf("expected 10 sources and 3 kits seeded, got sources=%d kits=%d", src1, kit1)
+	}
+
+	// Idempotent on second run
+	src2, kit2, err := bootstrapStarterData(ctx, st)
+	if err != nil {
+		t.Fatalf("second bootstrapStarterData: %v", err)
+	}
+	if src2 != 0 || kit2 != 0 {
+		t.Fatalf("expected idempotent re-run (0, 0), got sources=%d kits=%d", src2, kit2)
+	}
+
+	// Enrichment produces realistic score and open health status
+	src := model.ScraperSource{
+		Name:         "Linear",
+		Provider:     model.ProviderAshby,
+		Country:      "REMOTE",
+		DefaultTrack: model.TrackFullstack,
+		DefaultVisa:  "Remote Worldwide",
+	}
+	job := toModelJob(ingest.ScrapedJob{
+		Title:       "Senior Engineer",
+		Company:     "Linear",
+		Location:    "Remote",
+		URL:         "https://jobs.ashbyhq.com/linear/1",
+		Salary:      "$180k",
+		Tags:        []string{"Engineering", "Remote"},
+		PublishedAt: time.Now().UTC(),
+	}, src)
+	if job.HealthStatus != model.HealthOpen || job.HealthHTTPCode != 200 || job.LastCheckedAt == "" {
+		t.Fatalf("expected open health metadata, got %+v", job)
+	}
+	if job.MatchScore < 6 || job.MatchScore > 9 {
+		t.Fatalf("expected score in [6,9], got %d", job.MatchScore)
 	}
 }

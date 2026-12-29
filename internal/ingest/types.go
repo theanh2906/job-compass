@@ -25,8 +25,10 @@ const (
 
 const (
 	defaultRequestTimeout = 12 * time.Second
+	defaultScraperTimeout = 20 * time.Second
 	maxBatchConcurrency   = 4
-	maxResponseBodyBytes  = 2 << 20 // 2 MiB safety cap per fetch
+	maxResponseBodyBytes  = 2 << 20  // 2 MiB safety cap per HTML fetch
+	maxScraperBodyBytes   = 16 << 20 // 16 MiB cap for large ATS boards
 )
 
 // CheckResult captures the outcome of verifying a single job posting URL.

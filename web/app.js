@@ -799,12 +799,12 @@
         '<div class="empty-icon" aria-hidden="true">' +
           '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>' +
         "</div>" +
-        "<h3>Chưa có việc làm nào trong kho dữ liệu</h3>" +
-        "<p>Thêm tin đầu tiên thủ công, nhập file JSON / <code>jobs-data.js</code>, hoặc kết nối nguồn ATS tự động (Ashby, Greenhouse, Lever, Remotive...).</p>" +
+        "<h3>Chưa có việc làm nào</h3>" +
+        "<p>Bấm <strong>Tải việc làm ngay</strong> để lấy các vị trí tuyển dụng mới nhất từ các nguồn tự động đã cấu hình sẵn, hoặc thêm tin thủ công.</p>" +
         '<div class="empty-actions">' +
-          '<button class="btn btn-primary" type="button" data-empty-action="add-job">+ Thêm việc làm</button>' +
-          '<button class="btn" type="button" data-empty-action="import-jobs">Nhập JSON / jobs-data.js</button>' +
-          '<button class="btn" type="button" data-empty-action="open-sources">Thêm nguồn Auto-Scraper</button>' +
+          '<button class="btn btn-primary" type="button" data-empty-action="refresh-jobs">Tải việc làm ngay</button>' +
+          '<button class="btn" type="button" data-empty-action="add-job">+ Thêm việc làm</button>' +
+          '<button class="btn" type="button" data-empty-action="open-sources">Nguồn tự động</button>' +
         "</div>";
       return;
     }
@@ -1123,15 +1123,14 @@
       .then(function () {
         var now = Date.now();
         var hasEnabledSources = state.sources.some(function (s) { return Boolean(s && s.enabled); });
-        var needSync = forceSync
-          ? hasEnabledSources
-          : shouldAutoSyncSources(state.sources, readLastAutoSyncMs(), now, AUTO_SYNC_COOLDOWN_MS);
+        var needSync = (state.jobs.length === 0 && hasEnabledSources)
+          || (forceSync ? hasEnabledSources : shouldAutoSyncSources(state.sources, readLastAutoSyncMs(), now, AUTO_SYNC_COOLDOWN_MS));
 
         if (!needSync) {
           setRefreshUiState(false, "Cập nhật lúc " + formatClockTime(state.lastRefreshedAt));
           if (!silent) {
             showToast(forceSync && !hasEnabledSources
-              ? "Đã làm mới dữ liệu (chưa có nguồn Auto-Scraper đang bật)"
+              ? "Chưa có nguồn tự động đang bật — vào mục Nguồn & Link Health để bật."
               : "Đã làm mới dữ liệu");
           }
           return null;
@@ -1139,17 +1138,28 @@
 
         setRefreshUiState(true, "Đang đồng bộ nguồn ATS...");
         return api.syncAllSources()
-          .then(function () {
+          .then(function (syncPayload) {
             writeLastAutoSyncMs(Date.now());
-            return refreshData();
+            var results = (syncPayload && Array.isArray(syncPayload.results)) ? syncPayload.results : [];
+            var okCount = 0;
+            var totalAdded = 0;
+            results.forEach(function (r) {
+              if (r && r.status === "ok") okCount++;
+              if (r && Number(r.added) > 0) totalAdded += Number(r.added);
+            });
+            return refreshData().then(function () {
+              return { okCount: okCount, totalSources: results.length, totalAdded: totalAdded };
+            });
           })
-          .then(function () {
-            var added = state.jobs.length - prevJobCount;
+          .then(function (summary) {
+            var added = summary ? Math.max(summary.totalAdded, state.jobs.length - prevJobCount) : (state.jobs.length - prevJobCount);
             setRefreshUiState(false, "Đã đồng bộ lúc " + formatClockTime(state.lastRefreshedAt));
             if (!silent) {
-              showToast(added > 0
-                ? ("Đã đồng bộ nguồn (+" + added + " việc làm mới)")
-                : "Đã đồng bộ tất cả nguồn");
+              if (added > 0) {
+                showToast("Đã đồng bộ " + (summary ? summary.okCount : 0) + " nguồn — " + added + " việc làm mới");
+              } else {
+                showToast("Dữ liệu đã mới nhất (" + (summary ? summary.okCount : 0) + " nguồn, " + state.jobs.length + " việc làm)");
+              }
             } else if (added > 0) {
               showToast("Tự động cập nhật +" + added + " việc làm mới");
             }
@@ -1396,7 +1406,9 @@
         var btn = ev.target.closest("[data-empty-action]");
         if (!btn) return;
         var action = btn.getAttribute("data-empty-action");
-        if (action === "add-job") openJobModal(null);
+        if (action === "refresh-jobs") {
+          runRefreshCycle({ forceSync: true, silent: false });
+        } else if (action === "add-job") openJobModal(null);
         else if (action === "import-jobs" && byId("importExportBackdrop")) {
           if (byId("importJobsError")) byId("importJobsError").classList.add("hidden");
           byId("importExportBackdrop").classList.remove("hidden");
